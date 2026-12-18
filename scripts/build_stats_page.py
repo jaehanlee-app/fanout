@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""fanout 사용량·비용 요약 페이지를 만든다 — 대장(ledger.jsonl)에서 **스크립트로** 뽑는다(손으로 옮기지 않는다).
+
+실행:  python3 scripts/build_stats_page.py [--file 대장.jsonl ...] [--days 60]
+출력:  _meta/site/@proj_multivendor-wiring/stats.html (한 파일 HTML · 외부 자원 없음) + index.md
+⚠️ 금액은 벤더보고($)와 추정($, 토큰×단가)이 섞여 있다 — 출처별로 갈라 보인다. 「쓴 양」이지 「남은 양」이 아니다.
+⚠️ 하네스를 지난 호출만 잡힌다. 이 기기의 대장만 읽는다(기본).
+"""
+import argparse, collections, datetime, html, json, pathlib
+
+VAULT = pathlib.Path(__file__).resolve().parents[3]
+OUT = VAULT / "_meta/site/@proj_multivendor-wiring"
+COLORS = {"codex": "#2563eb", "claude": "#d97706", "grok": "#6b7280", "agy": "#059669", "mimo": "#9333ea"}
+
+
+def load(paths):
+    for p in paths:
+        if not p.exists():
+            continue
+        for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                yield json.loads(line)
+            except Exception:
+                yield {"_broken": True}
+
+
+def esc(x):
+    return html.escape(str(x))
+
+
+def table(head, rows, right=()):
+    h = "".join(f"<th>{esc(c)}</th>" for c in head)
+    b = ""
+    for r in rows:
+        b += "<tr>" + "".join(f'<td{" class=r" if i in right else ""}>{esc(c)}</td>' for i, c in enumerate(r)) + "</tr>"
+    return f'<div class="sc"><table><tr>{h}</tr>{b}</table></div>'
+
+
+def stacked(days, series, vendors, w=640, h=260):
+    mx = max([sum(series[d].get(v, 0) for v in vendors) for d in days] + [1e-9])
+    ml, mb, mt = 56, 36, 10
+    pw, ph = w - ml - 10, h - mb - mt
+    bw = pw / max(len(days), 1)
+    out = [f'<div class="sc"><svg viewBox="0 0 {w} {h}" style="min-width:{w}px" width="100%" role="img" aria-label="일별 추정 비용 누적 막대">']
+    for i in range(5):
+        y = mt + ph - ph * i / 4
+        out.append(f'<line x1="{ml}" x2="{w-10}" y1="{y:.1f}" y2="{y:.1f}" stroke="#ddd"/>'
+                   f'<text x="{ml-6}" y="{y+4:.1f}" font-size="13" text-anchor="end" fill="#555">${mx*i/4:,.0f}</text>')
+    for k, d in enumerate(days):
+        y0 = mt + ph
+        for v in vendors:
+            val = series[d].get(v, 0)
+            if val <= 0:
+                continue
+            hh = ph * val / mx
+            y0 -= hh
+            out.append(f'<rect x="{ml+k*bw+1:.1f}" y="{y0:.1f}" width="{max(bw-2,1):.1f}" height="{hh:.1f}" fill="{COLORS.get(v,"#999")}">'
+                       f'<title>{d} {v} ${val:,.2f}</title></rect>')
+        if k % max(len(days) // 8, 1) == 0:
+            out.append(f'<text x="{ml+k*bw+bw/2:.1f}" y="{h-14}" font-size="13" text-anchor="middle" fill="#555">{d[5:]}</text>')
+    out.append("</svg></div>")
+    leg = " ".join(f'<span><i style="background:{COLORS.get(v,"#999")}"></i>{v}</span>' for v in vendors)
+    return "".join(out) + f'<div class="leg">{leg}</div>'
+
+
+def preview(days, daily, dcalls, vendors, out_path):
+    """공간 첫 화면용 그림 한 장(PNG) — 숫자 3칸 + 일별 비용 막대. PIL 이 없으면 건너뛴다."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except Exception:
+        print("⚠️ PIL 없음 — 미리보기 그림 건너뜀")
+        return
+    def font(sz):
+        for f in ("/System/Library/Fonts/AppleSDGothicNeo.ttc", "/System/Library/Fonts/Supplemental/AppleGothic.ttf"):
+            try:
+                return ImageFont.truetype(f, sz)
+            except Exception:
+                pass
+        return ImageFont.load_default()
+    W, H = 1200, 630
+    im = Image.new("RGB", (W, H), "white")
+    d = ImageDraw.Draw(im)
+    tot_calls = sum(dcalls[x] for x in days)
+    tot_usd = sum(sum(daily[x].values()) for x in days)
+    last = days[-1]
+    tiles = [(f"최근 {len(days)}일 호출", f"{tot_calls:,}"), (f"최근 {len(days)}일 추정 $", f"${tot_usd:,.0f}"), (f"오늘({last[5:]})", f"{dcalls[last]:,}건 · ${sum(daily[last].values()):,.0f}")]
+    d.text((40, 24), "fanout 사용량·비용 (배선팀)", font=font(34), fill="#111")
+    for i, (lab, val) in enumerate(tiles):
+        x = 40 + i * 380
+        d.rounded_rectangle((x, 84, x + 350, 214), 12, fill="#f3f4f6")
+        d.text((x + 18, 96), lab, font=font(24), fill="#555")
+        d.text((x + 18, 134), val, font=font(46), fill="#111")
+    ml, mt, pw, ph = 100, 250, W - 140, 290
+    mx = max([sum(daily[x].values()) for x in days] + [1e-9])
+    for i in range(5):
+        y = mt + ph - ph * i / 4
+        d.line((ml, y, ml + pw, y), fill="#ddd")
+        d.text((ml - 8, y - 11), f"${mx*i/4:,.0f}", font=font(20), fill="#555", anchor="ra")
+    bw = pw / len(days)
+    for k, x in enumerate(days):
+        y0 = mt + ph
+        for v in vendors:
+            val = daily[x].get(v, 0)
+            if val <= 0:
+                continue
+            hh = ph * val / mx
+            y0 -= hh
+            d.rectangle((ml + k * bw + 1, y0, ml + (k + 1) * bw - 1, y0 + hh), fill=COLORS.get(v, "#999"))
+        if k % max(len(days) // 6, 1) == 0:
+            d.text((ml + k * bw, mt + ph + 8), x[5:], font=font(20), fill="#555")
+    lx = ml
+    for v in vendors:
+        d.rectangle((lx, 590, lx + 16, 606), fill=COLORS.get(v, "#999"))
+        d.text((lx + 22, 586), v, font=font(20), fill="#333")
+        lx += 40 + 14 * len(v)
+    im.save(out_path, optimize=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--file", action="append")
+    ap.add_argument("--days", type=int, default=60)
+    a = ap.parse_args()
+    paths = [pathlib.Path(p).expanduser() for p in (a.file or ["~/.brain_runs/ledger.jsonl"])]
+    n = broken = 0
+    first = last = None
+    byv = collections.defaultdict(lambda: collections.Counter())
+    byc = collections.defaultdict(lambda: collections.Counter())
+    bym = collections.defaultdict(lambda: collections.Counter())
+    kinds = collections.Counter()
+    daily = collections.defaultdict(lambda: collections.Counter())
+    dcalls = collections.Counter()
+    for r in load(paths):
+        if r.get("_broken"):
+            broken += 1
+            continue
+        n += 1
+        ts = (r.get("ts") or "")[:10]
+        first = min(first, ts) if first else ts
+        last = max(last, ts) if last else ts
+        v = r.get("vendor") or "?"
+        usd = r.get("usd") or 0.0
+        src = r.get("usd_source") or "미제공"
+        tk = r.get("tokens") or {}
+        for c, key in ((byv, v), (byc, r.get("caller") or "(없음)"), (bym, f'{v} · {r.get("model") or "?"}')):
+            c[key]["n"] += 1
+            c[key]["err"] += 1 if r.get("error") else 0
+            c[key]["in"] += tk.get("input") or 0
+            c[key]["out"] += tk.get("output") or 0
+            c[key]["usd_est"] += usd if src == "추정" else 0
+            c[key]["usd_rep"] += usd if src not in ("추정", "미제공") else 0
+        if r.get("error"):
+            kinds[r.get("err_kind") or "(미분류)"] += 1
+        daily[ts][v] += usd
+        dcalls[ts] += 1
+    cutoff = (datetime.date.fromisoformat(last) - datetime.timedelta(days=a.days)).isoformat()
+    days = sorted(d for d in daily if d >= cutoff)
+    vendors = sorted(byv, key=lambda v: -byv[v]["usd_est"])
+    f = lambda x: f"{x:,.0f}"
+    d2 = lambda x: f"${x:,.2f}"
+    vt = [(v, f(c["n"]), f(c["err"]), f(c["in"]), f(c["out"]), d2(c["usd_rep"]), d2(c["usd_est"])) for v, c in sorted(byv.items(), key=lambda kv: -kv[1]["usd_est"])]
+    top = lambda d, k: sorted(d.items(), key=lambda kv: -kv[1]["n"])[:k]
+    ct = [(k, f(c["n"]), f(c["err"]), d2(c["usd_rep"]), d2(c["usd_est"])) for k, c in top(byc, 15)]
+    mt_ = [(k, f(c["n"]), f(c["err"]), d2(c["usd_rep"]), d2(c["usd_est"])) for k, c in top(bym, 15)]
+    kt = [(k, f(c)) for k, c in kinds.most_common(12)]
+    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    page = f"""<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fanout 사용량·비용</title><style>
+body{{font:15px/1.55 -apple-system,sans-serif;max-width:920px;margin:16px auto;padding:0 12px;color:#222}}
+h1{{font-size:20px}}h2{{font-size:16px;margin-top:26px}}table{{border-collapse:collapse;width:100%;margin:8px 0}}
+th,td{{border-bottom:1px solid #e5e5e5;padding:4px 8px;text-align:left}}td.r{{text-align:right;font-variant-numeric:tabular-nums}}
+.note{{background:#fff7e6;border-left:3px solid #d97706;padding:6px 10px;margin:8px 0;font-size:13px}}
+.leg span{{margin-right:14px;font-size:13px}}.sc{{overflow-x:auto}}th,td{{font-size:13px}}.leg i{{display:inline-block;width:10px;height:10px;margin-right:4px}}
+</style></head><body>
+<h1>fanout 사용량·비용 요약</h1>
+<p><b>호출 수·사용량·실패를 보는 화면</b> · 마지막 생성 {now}<br><span style="color:#555">대장 {n:,}줄 · {first} ~ {last} · 깨진 줄 {broken}</span></p>
+<div class="note">⚠️ 사용량이며 잔량이 아니다 · 보고값과 추정값은 별도(합치지 않음).<br>하네스를 지난 호출만, 이 기기의 대장만 읽었다. 추정 $는 실제 청구액이 아니라 토큰×단가 환산치다.</div>
+<h2>일별 추정 비용 (최근 {a.days}일, 벤더별 누적)</h2>{stacked(days, daily, vendors)}
+<h2>벤더별</h2>{table(["벤더","호출","실패","입력 토큰","출력 토큰","벤더보고 $","추정 $"], vt, right=range(1,7))}
+<h2>부른 쪽(caller)별 상위 15 — 호출 수 순</h2>{table(["caller","호출","실패","벤더보고 $","추정 $"], ct, right=range(1,5))}
+<h2>모델별 상위 15 — 호출 수 순</h2>{table(["벤더 · 모델","호출","실패","벤더보고 $","추정 $"], mt_, right=range(1,5))}
+<h2>실패 갈래(err_kind)</h2>{table(["갈래","건수"], kt, right=[1])}
+<p style="font-size:13px;color:#555;overflow-wrap:anywhere">갱신: <code>python3 Code/d260817_multivendor_cli_wiring/scripts/build_stats_page.py</code> (대장 <code>~/.brain_runs/ledger.jsonl</code>) · 사다리 정본: Code/d260817_multivendor_cli_wiring/VENDOR_LADDER.md</p>
+</body></html>"""
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "stats.html").write_text(page, encoding="utf-8")
+    preview(days, daily, dcalls, vendors, OUT / "preview.png")
+    (OUT / "index.md").write_text(f"""---
+title: 배선팀 — fanout 사용량·비용
+app: _meta/site/@proj_multivendor-wiring/stats.html
+app_preview: preview.png
+---
+# 🔌 fanout 사용량·비용 (<주소>)
+
+**호출 수·사용량·실패를 보는 화면** · 마지막 생성 {now}
+
+> ⚠️ 사용량이며 잔량이 아니다 · 보고값과 추정값은 별도(합치지 않음).
+
+다른 벤더 호출은 전부 `fanout` 하나를 지난다. 그 호출 대장에서 벤더·부른 쪽·모델별 호출 수와 비용, 일별 추이, 실패 갈래를 요약했다. 6시간마다 자동 갱신된다.
+
+- 도구 설명: [README](/doc?p=Code/d260817_multivendor_cli_wiring/README.md) · [사다리](/doc?p=Code/d260817_multivendor_cli_wiring/VENDOR_LADDER.md)
+- 수동 갱신(자동이 멈췄을 때만): `python3 Code/d260817_multivendor_cli_wiring/scripts/build_stats_page.py`
+""", encoding="utf-8")
+    print(f"✅ {OUT}/stats.html — 대장 {n}줄 · 깨진 {broken} · 일 {len(days)}")
+
+
+if __name__ == "__main__":
+    main()

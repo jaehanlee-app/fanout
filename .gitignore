@@ -1,0 +1,22 @@
+# fanout 저장소 — 코드만 올린다(261218 team-infra 지시). 나머지(work/findings/runs/대장/로그/열쇠)는 안 올린다.
+*
+!/.gitignore
+!/src/
+!/src/**
+!/config/
+!/config/**
+!/scripts/
+!/scripts/**
+!/README.md
+!/CHANGELOG.md
+!/VERSION_HISTORY.md
+!/TOOL_CONTRACT.md
+!/VENDOR_LADDER.md
+!/QUICKSTART.md
+__pycache__/
+*.pyc
+.DS_Store
+*.jsonl
+*.log
+*.env
+.env*

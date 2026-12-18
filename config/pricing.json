@@ -1,0 +1,678 @@
+{
+  "_이_파일은": "토큰 수를 달러로 환산하는 단가표다. CLI가 달러를 직접 주지 않는 벤더(codex·agy)의 비용을 추정하는 데만 쓴다. 벤더가 준 값이 있으면 그것을 쓰고 이 표는 건드리지 않는다.",
+  "_최종갱신": "261211",
+  "_단위": "백만 토큰당 USD (per million tokens)",
+  "_채우는_법": "각 벤더의 공식 가격 페이지에서 확인한 값만 넣는다. 기억이나 추측으로 채우지 않는다 — 그럴듯한 달러 금액이 표에 찍히면 그것이 가장 위험한 형태의 오류다. 값을 넣을 때 _출처(URL)와 _측정일을 함께 적는다. null 이면 계산하지 않고 '미제공'을 그대로 낸다.",
+  "_추정과_보고값을_섞지_않는다": "여기서 계산한 값은 estimated_cost_usd 이고 출처 칸에 '추정'으로 표시된다. claude·grok 이 JSON 으로 직접 주는 total_cost_usd 는 '벤더보고'다. 두 값을 같은 칸에 섞으면 나중에 가릴 수 없다.",
+  "_구독제_주의": "토큰 x 단가는 'API 로 샀다면 이만큼'이라는 환산치다. 구독 요금과 같지 않다. 실제 청구와의 대조는 <주소><계정> 소관이며 이 프로젝트는 환산만 한다.",
+  "vendors": {
+    "codex": {
+      "input_per_mtok": null,
+      "output_per_mtok": null,
+      "cache_read_per_mtok": null,
+      "_왜_벤더층이_비었나": "codex 는 모델마다 단가가 달라 벤더 하나로 적을 수 없다. 아래 models 를 쓴다.",
+      "_적용범위": "⚠️ 아래는 전부 **Standard · short context** 단가다. long context·Batch·Flex·Fast mode 는 별도 단가이고 우리는 안 적었다 — 그 경로로 부르면 이 환산이 틀린다.",
+      "_모델을_어떻게_아나": "⚠️ **codex 는 어느 모델이 돌았는지 보고하지 않는다**(JSON 에 model 필드 없음, 260825 실측). 그래서 **우리가 요청한 모델**로 환산한다(limits.json call_defaults.codex.model). 요청하지 않으면 환산하지 않는다 — 가정 위에 금액을 찍지 않는다.",
+      "models": {
+        "gpt-5.6-sol": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 4.0,
+              "output_per_mtok": 20.0,
+              "cache_read_per_mtok": 0.4,
+              "cache_write_per_mtok": 5.0
+            },
+            {
+              "_구간": "long context",
+              "max_input_tokens": null,
+              "input_per_mtok": 8.0,
+              "output_per_mtok": 30.0,
+              "cache_read_per_mtok": 0.8,
+              "cache_write_per_mtok": 10.0
+            }
+          ],
+          "_경계_근거": "⚠️ **긴 컨텍스트 구간 경계는 확인 못 했다.** 공식 pricing 페이지가 'Short/Long context' 행만 두고 **경계 토큰 수를 안 적는다**(260828 재확인). GPT-5.5·5.4 문서의 **272K 입력 토큰**을 쓰되 **5.6 에 대해서는 추정**이다. 우리 실사용은 200 KB(~50K 토큰) 이하라 항상 short 구간이며, 경계를 넘는 호출이 생기면 그때 다시 확인한다.",
+          "_출처": "https://developers.openai.com/api/docs/pricing · https://developers.openai.com/api/docs/models/gpt-5.6-sol",
+          "_인용": "\"GPT-5.6 Sol costs $4 per million input tokens and $20 per million output tokens... GPT-5.6 Sol's promotional pricing is available at least through November 21, 2026.\"",
+          "_측정일": "260828",
+          "_만료일": "2026-11-21",
+          "_주의": "⚠️ **한시 프로모다**(changelog Aug 21). 만료 후 값은 모른다 — 그날 이후 하네스가 '미제공' 을 낸다. 7/30 인하 대상이 아니었고(\"Sol pricing remains unchanged\") 8/21 에 따로 내렸다.",
+          "_캐시쓰기_근거": "🟢 **캐시 쓰기는 입력 정가의 1.25배다** — 공식 가이드: *\"For GPT-5.6 and later, cache writes cost 1.25x the standard, uncached input-token rate, while subsequent reads cost only 0.1x that rate.\"* (https://developers.openai.com/api/docs/guides/prompt-caching) ⚠️ **정가를 대체하는 값이지 더하는 값이 아니다** — 문서의 예시가 그것을 못박는다: *\"writing a prefix once and fully reusing it once costs 1.35x its ordinary input cost\"* (1.25 + 0.10 = 1.35). 그래서 쓰기 토큰은 입력에서 빼고 이 단가로만 매긴다."
+        },
+        "gpt-5.6-terra": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 2.0,
+              "output_per_mtok": 12.0,
+              "cache_read_per_mtok": 0.2,
+              "cache_write_per_mtok": 2.5
+            },
+            {
+              "_구간": "long context",
+              "max_input_tokens": null,
+              "input_per_mtok": 4.0,
+              "output_per_mtok": 18.0,
+              "cache_read_per_mtok": 0.4,
+              "cache_write_per_mtok": 5.0
+            }
+          ],
+          "_경계_근거": "⚠️ **긴 컨텍스트 구간 경계는 확인 못 했다.** 공식 pricing 페이지가 'Short/Long context' 행만 두고 **경계 토큰 수를 안 적는다**(260828 재확인). GPT-5.5·5.4 문서의 **272K 입력 토큰**을 쓰되 **5.6 에 대해서는 추정**이다. 우리 실사용은 200 KB(~50K 토큰) 이하라 항상 short 구간이며, 경계를 넘는 호출이 생기면 그때 다시 확인한다.",
+          "_출처": "https://developers.openai.com/api/docs/pricing · https://openai.com/index/advancing-the-price-performance-frontier-with-gpt-5-6/",
+          "_인용": "\"Starting July 30, API pricing is $2 per million input tokens and $12 per million output tokens for Terra\"",
+          "_측정일": "260828",
+          "_만료일": null,
+          "_주의": "2026-07-30 20% 인하 **후** 값이다(공지 숫자와 pricing 표가 일치).",
+          "_캐시쓰기_근거": "🟢 **캐시 쓰기는 입력 정가의 1.25배다** — 공식 가이드: *\"For GPT-5.6 and later, cache writes cost 1.25x the standard, uncached input-token rate, while subsequent reads cost only 0.1x that rate.\"* (https://developers.openai.com/api/docs/guides/prompt-caching) ⚠️ **정가를 대체하는 값이지 더하는 값이 아니다** — 문서의 예시가 그것을 못박는다: *\"writing a prefix once and fully reusing it once costs 1.35x its ordinary input cost\"* (1.25 + 0.10 = 1.35). 그래서 쓰기 토큰은 입력에서 빼고 이 단가로만 매긴다."
+        },
+        "gpt-5.6-luna": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 0.2,
+              "output_per_mtok": 1.2,
+              "cache_read_per_mtok": 0.02,
+              "cache_write_per_mtok": 0.25
+            },
+            {
+              "_구간": "long context",
+              "max_input_tokens": null,
+              "input_per_mtok": 0.4,
+              "output_per_mtok": 1.8,
+              "cache_read_per_mtok": 0.04,
+              "cache_write_per_mtok": 0.5
+            }
+          ],
+          "_경계_근거": "⚠️ **긴 컨텍스트 구간 경계는 확인 못 했다.** 공식 pricing 페이지가 'Short/Long context' 행만 두고 **경계 토큰 수를 안 적는다**(260828 재확인). GPT-5.5·5.4 문서의 **272K 입력 토큰**을 쓰되 **5.6 에 대해서는 추정**이다. 우리 실사용은 200 KB(~50K 토큰) 이하라 항상 short 구간이며, 경계를 넘는 호출이 생기면 그때 다시 확인한다.",
+          "_출처": "https://developers.openai.com/api/docs/pricing · https://openai.com/index/advancing-the-price-performance-frontier-with-gpt-5-6/",
+          "_인용": "\"$0.20 per million input tokens and $1.20 per million output tokens for Luna\"",
+          "_측정일": "260828",
+          "_만료일": null,
+          "_주의": "2026-07-30 80% 인하 **후** 값이다.",
+          "_캐시쓰기_근거": "🟢 **캐시 쓰기는 입력 정가의 1.25배다** — 공식 가이드: *\"For GPT-5.6 and later, cache writes cost 1.25x the standard, uncached input-token rate, while subsequent reads cost only 0.1x that rate.\"* (https://developers.openai.com/api/docs/guides/prompt-caching) ⚠️ **정가를 대체하는 값이지 더하는 값이 아니다** — 문서의 예시가 그것을 못박는다: *\"writing a prefix once and fully reusing it once costs 1.35x its ordinary input cost\"* (1.25 + 0.10 = 1.35). 그래서 쓰기 토큰은 입력에서 빼고 이 단가로만 매긴다."
+        },
+        "gpt-6-astra": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 10.0,
+              "output_per_mtok": 50.0,
+              "cache_read_per_mtok": 1.0,
+              "cache_write_per_mtok": 12.5
+            },
+            {
+              "_구간": "long context",
+              "max_input_tokens": null,
+              "input_per_mtok": 20.0,
+              "output_per_mtok": 75.0,
+              "cache_read_per_mtok": 2.0,
+              "cache_write_per_mtok": 25.0
+            }
+          ],
+          "_경계_근거": "🟢 **272K 를 출처가 명시했다** — *\"Requests with more than 272K input tokens bill the whole request at $20 in and $75 out.\"* sol·terra·luna 의 272K 는 추정이었는데 **astra 는 명시값**이다.",
+          "_캐시_구간_주의": "⚠️ **long context 의 캐시 단가는 출처에 없다.** 입력·출력이 2배·1.5배인 것에 맞춰 **캐시도 2배로 적었다 — 추정이다.** short 구간(명시값 $1.00/$12.50)만 확실하다. 우리 실사용은 항상 short 구간이다.",
+          "_적용범위_주의": "⚠️ **Standard 티어 값이다.** Batch·Flex 는 절반($5/$25), **Fast mode 는 2배($20/$100)** 다. 우리는 Standard 로만 부른다.",
+          "_출시일": "2026-09-03",
+          "_출처": "https://www.yottalabs.ai/post/gpt-6-astra-pricing-api-cost-2026 · https://www.cloudzero.com/blog/gpt-6-pricing/ · https://pricepertoken.com/pricing-page/model/openai-gpt-6-astra",
+          "_인용": "\"GPT-6 Astra's headline pricing is $10 per million input tokens and $50 per million output tokens on the standard API tier.\" · \"Cached input is $1.00 per million and cache writes are $12.50 per million.\"",
+          "_측정일": "260910",
+          "_주의": "🔴 **sol 의 2.5배다**($4 → $10 입력). 같은 프롬프트가 astra 로 가면 **비용이 2.5배**가 된다 — 배정 시 유의."
+        },
+        "gpt-6-sol": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 2.0,
+              "output_per_mtok": 10.0,
+              "cache_read_per_mtok": 0.2,
+              "cache_write_per_mtok": 2.5
+            },
+            {
+              "_구간": "long context",
+              "max_input_tokens": null,
+              "input_per_mtok": 4.0,
+              "output_per_mtok": 15.0,
+              "cache_read_per_mtok": 0.4,
+              "cache_write_per_mtok": 5.0
+            }
+          ],
+          "_경계_근거": "🟢 **272K 를 출처가 명시했다** — *\"requests over 272K input tokens are billed at 2x the input and cached-input rates and 1.5x the output rate.\"* ⚠️ **긴구간 캐시쓰기 배수는 출처에 없다** — 입력과 같은 2배로 적었다(추정).",
+          "_맥락창": "1,050,000 토큰 · 최대 산출 128,000 토큰. 🔴 **272K 긴구간에 실제로 닿을 수 있다** — 5.6 때 적어 둔 *「우리 실사용은 항상 short 구간」* 이 이 계열에는 안 통한다.",
+          "_출시일": "2026-09-22",
+          "_출처": "https://kingy.ai/blog/gpt-6-sol-luna-specs-benchmarks-pricing-comparison/ · https://thenewstack.io/openai-gpt-6-sol-luna-release/ · https://felloai.com/gpt-6-sol-luna/",
+          "_인용": "\"GPT-6 Sol costs $2/$10 per million input/output tokens... Cached input reads get a 90% discount ($0.20 for Sol)\" · \"GPT-6 Luna costs $0.10/$0.50\"",
+          "_측정일": "260923",
+          "_주의": "⭐ **앞 세대의 절반이다**(5.6-sol $4/$20 → 6-sol $2/$10). **승급이 곧 증액이 아니다.**"
+        },
+        "gpt-6-luna": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 0.1,
+              "output_per_mtok": 0.5,
+              "cache_read_per_mtok": 0.01,
+              "cache_write_per_mtok": 0.125
+            },
+            {
+              "_구간": "long context",
+              "max_input_tokens": null,
+              "input_per_mtok": 0.2,
+              "output_per_mtok": 0.75,
+              "cache_read_per_mtok": 0.02,
+              "cache_write_per_mtok": 0.25
+            }
+          ],
+          "_경계_근거": "🟢 **272K 를 출처가 명시했다** — *\"requests over 272K input tokens are billed at 2x the input and cached-input rates and 1.5x the output rate.\"* ⚠️ **긴구간 캐시쓰기 배수는 출처에 없다** — 입력과 같은 2배로 적었다(추정).",
+          "_맥락창": "1,050,000 토큰 · 최대 산출 128,000 토큰. 🔴 **272K 긴구간에 실제로 닿을 수 있다** — 5.6 때 적어 둔 *「우리 실사용은 항상 short 구간」* 이 이 계열에는 안 통한다.",
+          "_출시일": "2026-09-22",
+          "_출처": "https://kingy.ai/blog/gpt-6-sol-luna-specs-benchmarks-pricing-comparison/ · https://thenewstack.io/openai-gpt-6-sol-luna-release/ · https://felloai.com/gpt-6-sol-luna/",
+          "_인용": "\"GPT-6 Sol costs $2/$10 per million input/output tokens... Cached input reads get a 90% discount ($0.20 for Sol)\" · \"GPT-6 Luna costs $0.10/$0.50\"",
+          "_측정일": "260923",
+          "_주의": "⭐ **앞 세대의 절반이다**(5.6-sol $4/$20 → 6-sol $2/$10). **승급이 곧 증액이 아니다.**"
+        },
+        "gpt-6.1-sol": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 2.0,
+              "output_per_mtok": 10.0,
+              "cache_read_per_mtok": 0.1,
+              "cache_write_per_mtok": 2.5
+            },
+            {
+              "_구간": "long context",
+              "max_input_tokens": null,
+              "input_per_mtok": 4.0,
+              "output_per_mtok": 15.0,
+              "cache_read_per_mtok": 0.2,
+              "cache_write_per_mtok": 5.0
+            }
+          ],
+          "_주의": "⚠️ 긴 구간 배수·캐시쓰기는 **gpt-6-sol 과 같다고 가정**했다(출처 미기재). 캐시읽기 $0.10 은 발표 명시(6-sol 의 절반).",
+          "_출시일": "2026-09-29",
+          "_출처": "https://techcrunch.com/2026/09/29/openai-launches-gpt-6-1-sol-says-it-nearly-matches-gpt-6-astra-and-costs-less/ · https://developers.openai.com/api/docs/models/gpt-6.1-sol",
+          "_측정일": "260930"
+        },
+        "gpt-5.5": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 5.0,
+              "output_per_mtok": 30.0,
+              "cache_read_per_mtok": 0.5,
+              "cache_write_per_mtok": 6.25
+            },
+            {
+              "_구간": "long context",
+              "max_input_tokens": null,
+              "input_per_mtok": 10.0,
+              "output_per_mtok": 45.0,
+              "cache_read_per_mtok": 1.0,
+              "cache_write_per_mtok": 12.5
+            }
+          ],
+          "_주의": "⚠️ 긴 구간·캐시쓰기는 GPT-6 계열과 같은 배수로 **가정**했다(출처는 기본 단가만 적는다). 261005 — `subscription_rate.py` 가 572건을 「단가 모름」으로 빼서 채웠다.",
+          "_출처": "https://openrouter.ai/openai/gpt-5.5 · https://benchlm.ai/openai/api-pricing",
+          "_측정일": "261005"
+        },
+        "gpt-6.1-terra": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 1.0,
+              "output_per_mtok": 5.0,
+              "cache_read_per_mtok": 0.05,
+              "cache_write_per_mtok": 1.25
+            },
+            {
+              "_구간": "long context",
+              "max_input_tokens": null,
+              "input_per_mtok": 2.0,
+              "output_per_mtok": 7.5,
+              "cache_read_per_mtok": 0.1,
+              "cache_write_per_mtok": 2.5
+            }
+          ],
+          "_주의": "🟢 입력·출력·캐시읽기·긴구간(272K 초과 시 요청 전체 입력·캐시 2배, 출력 1.5배)은 OpenAI 공식 문서/가격 페이지 값. ⚠️ 캐시쓰기 $1.25 는 「5.6 이후 쓰기=입력 1.25배」 가이드를 적용한 값(이 모델 페이지에 따로 명시 없음). Fast 모드(2배)·Batch(절반)는 쓰지 않아 적지 않았다.",
+          "_출처": "https://developers.openai.com/api/docs/models/gpt-6.1-terra · https://developers.openai.com/api/docs/pricing · https://openai.com/index/introducing-gpt-6-1-terra/",
+          "_측정일": "261029"
+        },
+        "gpt-6.3-astra": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 8,
+              "output_per_mtok": 40,
+              "cache_read_per_mtok": 0.4,
+              "cache_write_per_mtok": 10
+            },
+            {
+              "_구간": "long context (272K 초과 — 요청 전체에 적용)",
+              "max_input_tokens": null,
+              "input_per_mtok": 16,
+              "output_per_mtok": 60,
+              "cache_read_per_mtok": 0.8,
+              "cache_write_per_mtok": 20
+            }
+          ],
+          "_적용범위_주의": "⚠️ Standard 티어 값. 캐시 쓰기는 30분 보관 값이다(12시간 보관은 2배 — 우리는 안 쓴다).",
+          "_출처": "https://developers.openai.com/api/docs/models/gpt-6.3-astra  · https://developers.openai.com/api/docs/pricing",
+          "_공식": "🟢 OpenAI 공식 문서(developers.openai.com) 모델 페이지와 pricing 표가 일치",
+          "_측정일": "261214",
+          "_집계처_대조": "집계처 값($8/$40/$0.40/$10)과 short 구간은 같다. 달랐던 것은 긴 구간 — 임시로 short 와 같게 넣었던 것을 공식값(입력 $16·출력 $60·캐시 $0.80/$20)으로 바꿨다."
+        },
+        "gpt-6.2-astra": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 8,
+              "output_per_mtok": 40,
+              "cache_read_per_mtok": 0.4,
+              "cache_write_per_mtok": 10
+            },
+            {
+              "_구간": "long context (272K 초과 — 요청 전체에 적용)",
+              "max_input_tokens": null,
+              "input_per_mtok": 16,
+              "output_per_mtok": 60,
+              "cache_read_per_mtok": 0.8,
+              "cache_write_per_mtok": 20
+            }
+          ],
+          "_적용범위_주의": "⚠️ Standard 티어 값. 캐시 쓰기는 30분 보관 값이다(12시간 보관은 2배 — 우리는 안 쓴다).",
+          "_출처": "https://developers.openai.com/api/docs/models/gpt-6.2-astra  · https://developers.openai.com/api/docs/pricing",
+          "_공식": "🟢 OpenAI 공식 문서(developers.openai.com) 모델 페이지와 pricing 표가 일치",
+          "_측정일": "261214"
+        },
+        "gpt-6.2-sol": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 272000,
+              "input_per_mtok": 2,
+              "output_per_mtok": 10,
+              "cache_read_per_mtok": 0.1,
+              "cache_write_per_mtok": 2.5
+            },
+            {
+              "_구간": "long context (272K 초과 — 요청 전체에 적용)",
+              "max_input_tokens": null,
+              "input_per_mtok": 4,
+              "output_per_mtok": 15,
+              "cache_read_per_mtok": 0.2,
+              "cache_write_per_mtok": 5
+            }
+          ],
+          "_적용범위_주의": "⚠️ Standard 티어 값. 캐시 쓰기는 30분 보관 값이다(12시간 보관은 2배 — 우리는 안 쓴다).",
+          "_출처": "https://developers.openai.com/api/docs/models/gpt-6.2-sol  · https://developers.openai.com/api/docs/pricing",
+          "_공식": "🟢 OpenAI 공식 문서(developers.openai.com) 모델 페이지와 pricing 표가 일치",
+          "_측정일": "261214"
+        }
+      },
+      "_조회_경로": "값이 아니라 **조회 경로가 정본**이다. https://developers.openai.com/api/docs/pricing 와 .../changelog 를 다시 연다. 우리는 grok 웹 채널로 받아 원문 인용을 병기했다(260825, 9개 URL 열람)."
+    },
+    "agy": {
+      "input_per_mtok": null,
+      "output_per_mtok": null,
+      "cache_read_per_mtok": null,
+      "_왜_벤더층이_null": "🔴 **260828 — 여기에 값을 두면 모든 agy 모델에 같은 단가가 붙는다.** 실제로 `gemini-3.1-pro` 호출에 **flash 단가가 찍혔다**(둘 다 $4.5/Mtok 동일 출력). `codex` 에 대해 이 표가 이미 경고한 함정(*'벤더 하나로 뭉개면 20배 틀린다'*)이 `agy` 에는 걸려 있지 않았다 — 벤더 층에 값이 있으면 `_rates_for` 의 방어를 비껴간다. **모델별로만 적는다. 표에 없는 모델은 금액을 찍지 않고 '미제공'을 낸다.**",
+      "models": {
+        "gemini-3.7-flash": {
+          "input_per_mtok": 0.75,
+          "output_per_mtok": 3.75,
+          "cache_read_per_mtok": 0.075,
+          "_출처": "https://ai.google.dev/gemini-api/docs/pricing — Gemini Developer API pricing, Paid Tier",
+          "_측정일": "260819",
+          "_도입가": "2026-12-31 까지 도입가다. 2027-01-01 부터 입력 1.50 · 출력 7.50 · 캐시 0.15 로 두 배가 된다 — 그 날짜가 지나면 이 표를 갱신한다.",
+          "_thinking_처리": "공식 문서가 출력 단가를 'Output (including thinking tokens)' 로 명시한다. 실측도 일치한다 — total_tokens = input + output 이고 thinking <= output 이라 thinking 은 output 의 부분집합이다(260819 3회 확인). 따로 더하지 않는다.",
+          "_캐시쓰기": "⚠️ **`agy` 는 캐시 쓰기 토큰을 보고하지 않는다**(원자료 전수 확인: `cache_read_tokens` 만 있다). 받지 못하는 값은 매기지 않는다 — 그만큼 **과소 계상일 수 있다**고 적어 둔다.",
+          "_만료일": "2026-12-31",
+          "_만료일_메모": "도입가. 2027-01-01부터 $1.5/$7.5 (Google Cloud 가격 페이지 보도, 261020 검색 확인·공식 미확인)"
+        },
+        "gemini-3.1-pro": {
+          "tiers": [
+            {
+              "_구간": "short context",
+              "max_input_tokens": 200000,
+              "input_per_mtok": 2.0,
+              "output_per_mtok": 12.0,
+              "cache_read_per_mtok": 0.2
+            },
+            {
+              "_구간": "long context",
+              "max_input_tokens": null,
+              "input_per_mtok": 4.0,
+              "output_per_mtok": 18.0,
+              "cache_read_per_mtok": 0.4
+            }
+          ],
+          "_경계_근거": "🟢 **경계 200K 는 공식 페이지에 명시돼 있다**(codex 와 달리 추정이 아니다).",
+          "_출처": "https://ai.google.dev/gemini-api/docs/pricing",
+          "_인용": "\"Prompts <=200k tokens: Input $2.00 | Output $12.00 | Caching $0.20 · Prompts >200k: Input $4.00 | Output $18.00 | Caching $0.40\" (Gemini 3.1 Pro Preview, Paid Tier)",
+          "_측정일": "260828",
+          "_만료일": null,
+          "_주의": "⚠️ **Preview 모델이다** — 정식 출시 때 단가가 바뀔 수 있다. 프롬프트 길이로 단가가 갈리는 **유일한 agy 모델**이다.",
+          "_캐시쓰기": "⚠️ **`agy` 는 캐시 쓰기 토큰을 보고하지 않는다**(원자료 전수 확인: `cache_read_tokens` 만 있다). 받지 못하는 값은 매기지 않는다 — 그만큼 **과소 계상일 수 있다**고 적어 둔다."
+        },
+        "gemini-3.6-flash": {
+          "input_per_mtok": 0.75,
+          "output_per_mtok": 3.75,
+          "cache_read_per_mtok": 0.075,
+          "_출처": "https://ai.google.dev/gemini-api/docs/pricing",
+          "_인용": "Gemini 3.6 Flash — Input $0.75/1M · Output $3.75/1M · Context Caching Read $0.075/1M (through Dec 31, 2026)",
+          "_측정일": "260902",
+          "_만료일": "2026-12-31",
+          "_도입가": "2026-12-31 까지 도입가다. 2027-01-01 부터 입력 1.50 · 출력 7.50 · 캐시 0.15 로 두 배가 된다 — 그 날짜가 지나면 이 표를 갱신한다.",
+          "_주의": "3.7-flash 와 같은 단가다(공식 표에서 같은 줄 값). 대장에 1건 있었는데 금액이 안 나왔다 — 그래서 채웠다.",
+          "_만료일_메모": "도입가. 2027-01-01부터 $1.5/$7.5 (Google Cloud 가격 페이지 보도, 261020 검색 확인·공식 미확인)"
+        },
+        "gpt-oss-120b-medium": {
+          "_단가_없음": "🔴 **조사했으나 공개 단가가 없다**(260902). `agy` 의 비-Gemini 호스팅 모델은 **크레딧 방식**이고(크레딧 $0.01) **토큰↔크레딧 환산율을 공개하지 않는다** — Gemini 계열만 API 단가로 매겨진다. **추측으로 채우지 않는다.** 이 모델들은 계속 '미제공' 으로 나가며, 그것이 정직한 상태다. ⚠️ **「안 찾아봤다」가 아니라 「찾았는데 없다」** — 다시 조사하지 마라. 출처: https://antigravity.google/pricing/ · https://antigravity.google/docs/models/"
+        },
+        "gemini-3.8-flash": {
+          "input_per_mtok": 0.75,
+          "output_per_mtok": 3.75,
+          "cache_read_per_mtok": 0.075,
+          "_출처": "https://www.layer3labs.io/guides/gemini-3-8-flash-pricing · https://www.mindstudio.ai/blog/gemini-3-8-flash-pricing · https://apidog.com/blog/gemini-3-8-flash-pricing/",
+          "_측정일": "260924",
+          "_도입가": "2026-12-31 까지 도입가다. 2027-01-01 부터 입력 1.50 · 출력 7.50 으로 두 배가 된다(3.7-flash 와 같은 일정). ⚠️ 캐시 읽기 0.075 는 **3.7-flash 와 같은 10% 비율을 가정**했다 — 출처가 캐시 단가를 따로 안 적었다.",
+          "_thinking_처리": "3.7-flash 와 같게 둔다(출력 단가에 thinking 포함) — 이 모델에서 **따로 확인하지 않았다**.",
+          "_캐시쓰기": "⚠️ agy 는 캐시 쓰기 토큰을 보고하지 않는다 — 매기지 않는다(과소 계상 가능).",
+          "_만료일": "2026-12-31",
+          "_만료일_메모": "도입가. 2027-01-01부터 $1.5/$7.5 (Google Cloud 가격 페이지 보도, 261020 검색 확인·공식 미확인)"
+        },
+        "claude-opus-5-5": {
+          "input_per_mtok": null,
+          "output_per_mtok": null,
+          "_단가_없음": "agy 호스팅 비-Gemini 모델은 **크레딧 비례 차감**이고 토큰 환산율을 공개하지 않는다(260902 조사와 같다). Anthropic 정가로 환산하면 **실제와 다른 금액을 「추정」으로 적게 된다** — 적지 않는다. 사용량은 `fanout --quota`."
+        },
+        "claude-sonnet-5-5": {
+          "input_per_mtok": null,
+          "output_per_mtok": null,
+          "_단가_없음": "agy 호스팅 비-Gemini 모델은 **크레딧 비례 차감**이고 토큰 환산율을 공개하지 않는다(260902 조사와 같다). Anthropic 정가로 환산하면 **실제와 다른 금액을 「추정」으로 적게 된다** — 적지 않는다. 사용량은 `fanout --quota`."
+        },
+        "gemini-4-argon": {
+          "input_per_mtok": 4.0,
+          "output_per_mtok": 20.0,
+          "cache_read_per_mtok": 0.2,
+          "_도입가": "도입가($2/$10)는 2026-11-30 에 끝났다. 12/01부터 $4/$20(캐시 $0.20) — Carbon 과 같다.",
+          "_캐시": "캐시 입력 95% 할인 보도 → 0.10 으로 적었다(2차 출처). ⚠️ agy 는 캐시 쓰기를 보고하지 않는다.",
+          "_출처": "https://aistudio.google.com/docs/whats-new-gemini-4-carbon (Argon 요금이 Carbon 과 같다고 명시) · https://cloud.google.com/vertex-ai/generative-ai/pricing (Vertex 가 Argon 을 Carbon 과 같은 값으로 표기)",
+          "_측정일": "261217",
+          "_상태": "⚠️ Argon 은 AI Studio 에서 폐지(신규 프로젝트 호출 불가, 12/15부터 기존도 Carbon 으로 라우팅). agy 에서도 261206 차단 — 단가는 옛 대장 행 재계산용으로만 남긴다."
+        },
+        "gemini-4-hydrogen": {
+          "input_per_mtok": 1.5,
+          "output_per_mtok": 7.5,
+          "cache_read_per_mtok": 0.075,
+          "_출처": "https://aistudio.google.com/docs/pricing (ai.google.dev/gemini-api/docs/pricing 이 301로 옮겨 간 곳) — Paid Tier, Standard",
+          "_측정일": "261211",
+          "_thinking_처리": "공식 표가 출력 단가를 'Output price (including thinking tokens)' 로 명시한다 — thinking 은 output 의 부분집합이라 따로 더하지 않는다.",
+          "_컨텍스트_구간": "공식 표에 구간 단가 없음(통합 1M 컨텍스트 설명만) — 단일 단가.",
+          "_캐시쓰기": "암묵 캐싱만 지원(명시 캐싱 없음). agy 는 캐시 쓰기 토큰을 보고하지 않는다."
+        },
+        "gemini-4-neon": {
+          "input_per_mtok": 3.0,
+          "output_per_mtok": 15.0,
+          "cache_read_per_mtok": 0.15,
+          "_출처": "https://aistudio.google.com/docs/pricing (ai.google.dev/gemini-api/docs/pricing 이 301로 옮겨 간 곳) — Paid Tier, Standard",
+          "_측정일": "261211",
+          "_thinking_처리": "공식 표가 출력 단가를 'Output price (including thinking tokens)' 로 명시한다 — thinking 은 output 의 부분집합이라 따로 더하지 않는다.",
+          "_컨텍스트_구간": "공식 표에 구간 단가 없음(통합 1M 컨텍스트 설명만) — 단일 단가.",
+          "_캐시쓰기": "암묵 캐싱만 지원(명시 캐싱 없음). agy 는 캐시 쓰기 토큰을 보고하지 않는다."
+        },
+        "gemini-4-carbon": {
+          "input_per_mtok": 4.0,
+          "output_per_mtok": 20.0,
+          "cache_read_per_mtok": 0.2,
+          "_출처": "https://aistudio.google.com/docs/pricing (ai.google.dev/gemini-api/docs/pricing 이 301로 옮겨 간 곳) — Paid Tier, Standard",
+          "_측정일": "261211",
+          "_thinking_처리": "공식 표가 출력 단가를 'Output price (including thinking tokens)' 로 명시한다 — thinking 은 output 의 부분집합이라 따로 더하지 않는다.",
+          "_컨텍스트_구간": "공식 표에 구간 단가 없음(통합 1M 컨텍스트 설명만) — 단일 단가.",
+          "_캐시쓰기": "암묵 캐싱만 지원(명시 캐싱 없음). agy 는 캐시 쓰기 토큰을 보고하지 않는다."
+        }
+      },
+      "_주의": "⚠️ agy 는 응답에 어느 모델이 돌았는지 보고하지 않는다(claude 는 modelUsage 로 claude-sonnet-5, grok 은 grok-4.6-build 를 밝힌다). 이 환산은 '기본 모델이 gemini-3.7-flash 다'라는 가정 위에 선다. 가정을 없애려면 호출 때 --model 을 명시해야 한다.",
+      "_배선_실측_260819": "agy 바이너리에 estimated_cost_usd·input_price_per_million_tokens·CostAccumulator 가 존재한다. 즉 계산 기능은 있는데 우리 손에 오는 경로가 없다. 4경로 확인 — JSON 출력(토큰만) · 서브커맨드(없음) · ~/.gemini 설정캐시(없음) · 대화 SQLite(토큰만, 비용 필드 비어 있음)."
+    },
+    "claude": {
+      "input_per_mtok": null,
+      "output_per_mtok": null,
+      "cache_read_per_mtok": null,
+      "_출처": null,
+      "_측정일": null,
+      "_주의": "CLI 가 total_cost_usd 를 직접 주므로 fanout 호출에는 안 쓴다. **`scripts/subscription_rate.py` 가 대화형 세션 (`~/.claude/projects/**.jsonl`) 금액을 환산할 때 쓴다**(261005). 캐시 쓰기는 5분·1시간 단가가 다르다.",
+      "models": {
+        "claude-opus-5-5": {
+          "input_per_mtok": 4,
+          "output_per_mtok": 20,
+          "cache_read_per_mtok": 0.2,
+          "cache_write_per_mtok": 5,
+          "_캐시쓰기_주의": "⚠️ **캐시 쓰기가 두 값이다** — 5분 $5 · 1시간 $8. 우리는 **5분**을 적었다(CLI 가 어느 쪽을 쓰는지 안 알려준다). 1시간 캐시를 쓰면 과소 계상된다.",
+          "_맥락창": "1,000,000 토큰 · 최대 산출 128,000. ⚠️ **구간별 단가는 없다**(codex 와 다르다).",
+          "_기본노력": "medium (공식 문서). ⚠️ **적응형 사고가 항상 켜져 있고 끌 수 없다.**",
+          "_출시일": "2026-09-22",
+          "_출처": "https://platform.claude.com/docs/en/models/opus-5-5/overview",
+          "_인용": "\"Input pricing: $4 / MTok · Output pricing: $20 / MTok\" · \"Cache read $0.20 / MTok\"",
+          "_측정일": "261005",
+          "_주의": "⭐ **`claude-opus-5` 보다 싸다**(공개 자료: 표준 단가 20% 낮고 캐시 읽기 60% 저렴). ⚠️ 이 표는 **대조용**이다 — CLI 가 `total_cost_usd` 를 직접 주므로 환산에 쓰이지 않는다.",
+          "cache_write_1h_per_mtok": 8
+        },
+        "claude-sonnet-5-5": {
+          "input_per_mtok": 2,
+          "output_per_mtok": 10,
+          "cache_read_per_mtok": 0.2,
+          "cache_write_per_mtok": 2.5,
+          "_캐시쓰기_주의": "5분 $2.50 · 1시간 $4. 5분으로 적었다(CLI 가 어느 쪽인지 안 알려준다). 실측 호출에서 1시간 캐시(`ephemeral_1h`)가 잡혔다 — 대조용이라 금액에 영향 없다.",
+          "_맥락창": "1M · 최대 산출 128K · 기본 노력 high",
+          "_출시일": "2026-09-28",
+          "_출처": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview",
+          "_측정일": "261005",
+          "_주의": "🔴 **261008 — 이 표가 금액의 정본이 됐다.** CLI 2.1.280 이 단가를 몰라(`costBasis: unknown`) `total_cost_usd` 를 **정가의 1.87배**로 냈다(대장 72건 $69.19 vs 정가 $36.96). 하네스가 그 금액을 버리고 이 표로 환산한다(2.33.0).",
+          "cache_write_1h_per_mtok": 4
+        },
+        "claude-fable-5-1": {
+          "input_per_mtok": 10,
+          "output_per_mtok": 50,
+          "cache_read_per_mtok": 0.25,
+          "cache_write_per_mtok": 12.5,
+          "cache_write_1h_per_mtok": 20,
+          "_출처": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "_측정일": "261005"
+        },
+        "claude-fable-5": {
+          "input_per_mtok": 10,
+          "output_per_mtok": 50,
+          "cache_read_per_mtok": 1,
+          "cache_write_per_mtok": 12.5,
+          "cache_write_1h_per_mtok": 20,
+          "_출처": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "_측정일": "261005"
+        },
+        "claude-opus-5": {
+          "input_per_mtok": 5,
+          "output_per_mtok": 25,
+          "cache_read_per_mtok": 0.5,
+          "cache_write_per_mtok": 6.25,
+          "cache_write_1h_per_mtok": 10,
+          "_출처": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "_측정일": "261005"
+        },
+        "claude-opus-4-8": {
+          "input_per_mtok": 5,
+          "output_per_mtok": 25,
+          "cache_read_per_mtok": 0.5,
+          "cache_write_per_mtok": 6.25,
+          "cache_write_1h_per_mtok": 10,
+          "_출처": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "_측정일": "261005"
+        },
+        "claude-opus-4-7": {
+          "input_per_mtok": 5,
+          "output_per_mtok": 25,
+          "cache_read_per_mtok": 0.5,
+          "cache_write_per_mtok": 6.25,
+          "cache_write_1h_per_mtok": 10,
+          "_출처": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "_측정일": "261005"
+        },
+        "claude-sonnet-5": {
+          "input_per_mtok": 2,
+          "output_per_mtok": 10,
+          "cache_read_per_mtok": 0.2,
+          "cache_write_per_mtok": 2.5,
+          "cache_write_1h_per_mtok": 4,
+          "_출처": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "_측정일": "261005"
+        },
+        "claude-sonnet-4-6": {
+          "input_per_mtok": 3,
+          "output_per_mtok": 15,
+          "cache_read_per_mtok": 0.3,
+          "cache_write_per_mtok": 3.75,
+          "cache_write_1h_per_mtok": 6,
+          "_출처": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "_측정일": "261005"
+        },
+        "claude-haiku-4-5": {
+          "input_per_mtok": 1,
+          "output_per_mtok": 5,
+          "cache_read_per_mtok": 0.1,
+          "cache_write_per_mtok": 1.25,
+          "cache_write_1h_per_mtok": 2,
+          "_출처": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "_측정일": "261005"
+        },
+        "claude-haiku-5-5": {
+          "tiers": [
+            {
+              "_구간": "프롬프트 100,000 토큰 이하",
+              "max_input_tokens": 100000,
+              "input_per_mtok": 0.1,
+              "output_per_mtok": 0.5,
+              "cache_read_per_mtok": 0.01,
+              "cache_write_per_mtok": 0.125,
+              "cache_write_1h_per_mtok": 0.2
+            },
+            {
+              "_구간": "프롬프트 100,000 토큰 초과",
+              "max_input_tokens": null,
+              "input_per_mtok": 0.5,
+              "output_per_mtok": 2.5,
+              "cache_read_per_mtok": 0.05,
+              "cache_write_per_mtok": 0.625,
+              "cache_write_1h_per_mtok": 1
+            }
+          ],
+          "_구간_주의": "⚠️ **claude 에서 처음 생긴 구간 단가다** — 100K 를 넘으면 전 항목 5배. 프롬프트 길이 = 입력 + 캐시 읽기 + 캐시 쓰기(하네스 `prompt_tokens`). CLI 세션은 시스템 프롬프트만으로 ~45K 라 긴 작업은 쉽게 넘는다.",
+          "_맥락창": "1M · 최대 산출 128K · 기본 노력 medium",
+          "_출시일": "2026-10-07",
+          "_출처": "https://platform.claude.com/docs/en/models/haiku-5-5/overview",
+          "_측정일": "261008",
+          "_주의": "🔴 **이 표가 금액의 정본이다** — CLI 2.1.280 이 단가를 몰라(`costBasis: unknown`) 내는 `total_cost_usd` 는 버린다."
+        },
+        "claude-fable-5-2": {
+          "input_per_mtok": 10,
+          "output_per_mtok": 50,
+          "cache_read_per_mtok": 0.25,
+          "cache_write_per_mtok": 12.5,
+          "cache_write_1h_per_mtok": 20,
+          "_출처": "https://platform.claude.com/docs/en/about-claude/pricing",
+          "_측정일": "261118(5-1 단가 준용 — 공식표 확인 전)"
+        }
+      }
+    },
+    "grok": {
+      "input_per_mtok": null,
+      "output_per_mtok": null,
+      "cache_read_per_mtok": null,
+      "_출처": null,
+      "_측정일": null,
+      "_주의": "CLI 가 total_cost_usd 와 modelUsage[모델].costUSD 를 직접 준다. 이 표는 쓰이지 않는다 — 대조용.",
+      "models": {
+        "grok-4.7": {
+          "input_per_mtok": 2.0,
+          "output_per_mtok": 6.0,
+          "_출처": "https://decrypt.co/378824/xai-launches-grok-4-7 · https://tech.yahoo.com/ai/gemini/articles/xai-launches-grok-4-7-171603280.html",
+          "_측정일": "260924",
+          "_맥락창": "500K 토큰",
+          "_주의": "대조용이다 — grok CLI 가 `costUSD` 를 직접 준다. 발표 문구: 4.6 과 **같은 가격·속도**."
+        },
+        "grok-4.7-build-fast": {
+          "input_per_mtok": 4.0,
+          "output_per_mtok": 12.0,
+          "_출처": "https://docs.x.ai/developers/models/grok-4.7 · https://docs.x.ai/developers/pricing",
+          "_측정일": "261029",
+          "_주의": "⚠️ 공개 API 단가가 아니다 — xAI 문서: Fast 는 Cursor·Grok Build 전용(플랜에 청구)이고 표준 요율의 2배(긴 구간 1.5배). 표준 grok-4.7 $2/$6 의 2배로 환산한 **참고값**이다. grok CLI 가 `costUSD` 를 직접 주므로 대조용으로만 쓴다."
+        }
+      }
+    },
+    "mimo": {
+      "input_per_mtok": null,
+      "output_per_mtok": null,
+      "cache_read_per_mtok": null,
+      "_이_벤더는": "다른 벤더처럼 **API 종량제 정가**로 환산한다(구독 원가가 아니다). 구독 환율은 `subscription_rate.py` 몫이다.",
+      "models": {
+        "mimo-v2.6-pro": {
+          "input_per_mtok": 0.43,
+          "output_per_mtok": 0.87,
+          "cache_read_per_mtok": 0.0036,
+          "cache_write_per_mtok": 0.43,
+          "_기준": "**API 종량제 정가** — 다른 벤더와 같은 기준(구독 원가 아님, 261005 사용자 정정)",
+          "_가정": "⚠️ 캐시 쓰기 단가는 공개되지 않아 입력과 같다고 가정했다.",
+          "_참고": "크레딧 환산(Lite $6 ÷ 41억)과 입력·출력은 거의 같다(Pro $0.439/$0.878) — MiMo 크레딧이 정가에 묶여 있다. **캐시 읽기만 크게 다르다**(정가는 입력의 약 1/100).",
+          "_출처": "https://openrouter.ai/xiaomi/mimo-v2.6-pro · https://www.requesty.ai/models/xiaomi/mimo-v2.6-pro",
+          "_측정일": "261005"
+        },
+        "mimo-v2.6-flash": {
+          "input_per_mtok": 0.14,
+          "output_per_mtok": 0.28,
+          "cache_read_per_mtok": 0.0028,
+          "cache_write_per_mtok": 0.14,
+          "_기준": "**API 종량제 정가** — 다른 벤더와 같은 기준(구독 원가 아님, 261005 사용자 정정)",
+          "_가정": "⚠️ 캐시 쓰기 단가는 공개되지 않아 입력과 같다고 가정했다.",
+          "_참고": "크레딧 환산(Lite $6 ÷ 41억)과 입력·출력은 거의 같다(Pro $0.439/$0.878) — MiMo 크레딧이 정가에 묶여 있다. **캐시 읽기만 크게 다르다**(정가는 입력의 약 1/100).",
+          "_출처": "https://www.requesty.ai/models/xiaomi/mimo-v2.6-flash · https://www.eesel.ai/blog/xiaomi-mimo-v2-6-pricing",
+          "_측정일": "261005"
+        },
+        "mimo-v2.5-pro": {
+          "input_per_mtok": 0.304,
+          "output_per_mtok": 0.609,
+          "cache_read_per_mtok": null,
+          "cache_write_per_mtok": 0.304,
+          "_기준": "**API 종량제 정가** — 다른 벤더와 같은 기준(구독 원가 아님, 261005 사용자 정정)",
+          "_가정": "⚠️ 캐시 읽기 단가 미확인 — 캐시 토큰이 있으면 금액을 안 낸다(미제공). 캐시 쓰기는 입력과 같다고 가정.",
+          "_출처": "https://openrouter.ai/xiaomi/mimo-v2.5-pro · https://openrouter.ai/xiaomi/mimo-v2.5 · https://pricepertoken.com/pricing-page/model/xiaomi-mimo-v2.5-pro",
+          "_측정일": "261005"
+        },
+        "mimo-v2.5": {
+          "input_per_mtok": 0.119,
+          "output_per_mtok": 0.238,
+          "cache_read_per_mtok": null,
+          "cache_write_per_mtok": 0.119,
+          "_기준": "**API 종량제 정가** — 다른 벤더와 같은 기준(구독 원가 아님, 261005 사용자 정정)",
+          "_가정": "⚠️ 캐시 읽기 단가 미확인 — 캐시 토큰이 있으면 금액을 안 낸다(미제공). 캐시 쓰기는 입력과 같다고 가정.",
+          "_출처": "https://openrouter.ai/xiaomi/mimo-v2.5-pro · https://openrouter.ai/xiaomi/mimo-v2.5 · https://pricepertoken.com/pricing-page/model/xiaomi-mimo-v2.5-pro",
+          "_측정일": "261005"
+        }
+      }
+    }
+  },
+  "_채택": "환산치를 정본으로 쓴다(사용자 결정 260819) — 없는 것보다 있는 것이 낫다. 단 출처가 확인된 값만 채우고, 출력 표에서는 계속 '추정'으로 표시해 벤더 보고값과 섞지 않는다.",
+  "_모델별_단가": "⚠️ 벤더 안에서 모델마다 단가가 다르면 `models` 아래에 모델명으로 적는다. 벤더 층 값은 그 벤더가 단일 단가일 때만 쓴다. codex 가 그 사례다 — Sol·Terra·Luna 가 20배 차이 난다(input $4 대 $0.20). 벤더 하나로 뭉개면 20배 틀린다.",
+  "_만료일": "⚠️ **한시 프로모 단가에는 `_만료일` 을 적는다.** 만료일이 지나면 하네스가 그 단가를 **쓰지 않고 '미제공'** 을 낸다. 낡은 값으로 그럴듯한 금액을 찍는 것이 조용히 틀리는 가장 나쁜 형태다 — 이 프로젝트가 반복해 잡아 온 부류다.",
+  "_티어": "⚠️ **모델에 `tiers` 가 있으면 프롬프트 길이로 단가가 갈린다.** 입력 토큰이 `max_input_tokens` 이하인 첫 구간을 쓴다(`null` 은 상한 없음). 구간을 무시하고 short 단가만 쓰면 **긴 호출에서 2배 과소 계상**된다 — 260828 에 codex·agy 둘 다 그 상태였다.",
+  "_캐시_포함관계": "🔴 **캐시가 `input_tokens` 에 포함되는지가 벤더마다 다르다**(260829 원자료 실측). `codex` 는 **부분집합**(cached < input)이라 입력에서 빼야 하고, `claude`·`agy`·`grok` 은 **별개 수량**(read 가 input 보다 큰 기록 다수)이라 빼면 안 된다. 코드의 `CACHE_IN_INPUT` 이 정본이다. **하나로 뭉개면 한쪽은 이중 계상, 다른 쪽은 금액이 통째로 사라진다** — 실제로 둘 다 겪었다."
+}

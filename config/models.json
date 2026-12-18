@@ -1,0 +1,467 @@
+{
+ "_이_파일은": "벤더별 **부를 수 있는 모델 이름**의 화이트리스트다. 하네스가 호출 **전에** 대조해 모르는 이름을 거절한다.",
+ "_왜": "🔴 260902 실측 — 없는 모델(`claude-banana-9`)을 불렀는데 **판정이 「성공」이었다.** 벤더가 오류를 본문에 담고 종료코드 0 을 낸다. 오류 문구가 그대로 산출물이 되어 하위 에이전트에게 간다. **호출을 쓰기 전에** 막는 편이 싸고 확실하다.",
+ "_거절은_영구가_아니다": "⚠️ **새 모델이 나오면 화이트리스트가 그것을 막는다** — `claude-fable-5-1` 이 정확히 그런 경우였다. 그래서 거절 문구가 **추가하는 법**을 함께 알린다. 막는 것이 목적이 아니라 **모르고 부르는 것**을 막는 것이 목적이다.",
+ "_갱신": "`python3 scripts/models_check.py` — 목록 명령이 있는 벤더는 대조하고, 없는 벤더는 실호출로 확인한다. ⚠️ 벤더 목록도 바뀐다: 260828 에 있던 `gemini-3.5-flash` 계열이 260902 에 사라졌다.",
+ "_이름_규칙": "여기 적는 것은 **우리가 `--model` 로 넘기는 문자열**이다. `agy` 는 노력을 접미로 표현하지만(`-high`) 우리는 **접미 없는 이름 + `--effort`** 를 쓰므로 접미를 뺀 형태로 적는다.",
+ "vendors": {
+  "claude": {
+   "_확인법": "실호출 (목록 명령 없음)",
+   "_확인일": "260930",
+   "_CLI": "2.1.311 (261206 haiku 실호출 확인)",
+   "models": {
+    "claude-fable-5": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    },
+    "claude-fable-5-1": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    },
+    "claude-opus-5": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    },
+    "claude-sonnet-5": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    },
+    "claude-haiku-4-5": {
+     "efforts": [],
+     "_확인": "노력 플래그를 **안 받는다**(공식 문서: 기본 노력 칸이 비어 있는 모델은 파라미터를 지원하지 않는다). 🔴 **260923 재확인 — 이제 거절하지도 않는다.** CLI 2.1.280 에서 `--effort max` 를 줘도 **오류도 경고도 없이 통과**한다(stderr 빈 값). 260821 에는 「안 받는다」가 보였는데 지금은 **조용히 무시**된다. **통과했다고 지원하는 것이 아니다**(codex `ultra` 와 같은 부류). 표를 0칸으로 유지하는 이유가 여기 있다 — 하네스가 플래그를 **떼고** 부른다."
+    },
+    "claude-opus-4-8": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "260910",
+     "_확인": "🟢 실호출 통과(`modelUsage: ['claude-opus-4-8']` 로 **무엇이 돌았는지까지** 확인). 칸은 CLI 가 열거했다: *\"Valid values: low, medium, high, xhigh, max.\"* ⚠️ `claude-opus-4-8-thinking` 은 **없다** — 벤더가 *\"It may not exist or you may not have access to it\"* 로 거절했다."
+    },
+    "claude-opus-5-5": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "260923",
+     "_확인": "🟢 **CLI 2.1.280 으로 열렸다.** 2.1.274 에서는 서버가 400 으로 거절했다(\"version 2.1.280 or newer is required\"). 사용자가 `claude update` 로 올려 풀렸다. 다섯 칸 전부 실호출 확인했고, **매 칸마다 `modelUsage` 가 `claude-opus-5-5` 를 돌려줬다** — 「오류가 안 났다」가 아니라 **「그 모델이 실제로 돌았다」**까지 확인한 것이다. ⚠️ 적응형 사고가 항상 켜져 있고 끌 수 없다(공식 문서) — 노력 칸이 깊이를 조절하는 유일한 손잡이다.",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다."
+    },
+    "claude-sonnet-5-5": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "260930",
+     "_확인": "🟢 다섯 칸 전부 실호출, 매 칸 `modelUsage` 가 `claude-sonnet-5-5` 를 돌려줬다. 출시 260928. ⚠️ **CLI 2.1.280 은 이 이름을 모른다** — stderr 에 `[claude-code:unrecognized_model]` 을 찍는데 **호출은 정상으로 돈다**(서버가 안다). 즉 **경고가 떠도 실패가 아니다.** 최신 CLI(2.1.285)로 올리면 사라질 것으로 보인다(확인 안 함).",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다."
+    },
+    "claude-haiku-5-5": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "261008",
+     "_확인": "🟢 다섯 칸 전부 실호출, 매 칸 `modelUsage` 가 `claude-haiku-5-5` 를 돌려줬다(17×23=391 정답). xhigh·max 에서만 생각 토큰이 생겼다(48·117). 출시 261007, 기본 노력 medium(공식 문서). ⚠️ **Haiku 4.5 와 달리 노력 칸이 있다.** ⚠️ CLI 2.1.280 은 이 이름을 몰라 stderr 에 `[claude-code:unrecognized_model]` 를 찍고 **`costBasis: unknown` 으로 틀린 금액**을 낸다 — 하네스가 그 금액을 버리고 정가표로 환산한다(2.33.0).",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다."
+    },
+    "claude-fable-5-2": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    }
+   },
+   "_주의": "⚠️ **보고 문자열에 버전이 안 담기는 이름이 있다.** `haiku` 는 `claude-haiku-4-5-20251001` 로 날짜가 붙는데 `fable` 은 `claude-fable-5` 그대로 돌아온다 — **요청을 되울릴 뿐이라 무엇이 돌았는지 보고로는 못 가른다.** 그래서 **명시적 이름을 쓴다**(`claude-fable-5` 와 `claude-fable-5-1` 은 서로 다른 이름으로 각각 살아 있다 — 260902 확인). 🔴 **260910 — `--effort` 에 모르는 값을 주면 claude 는 경고만 하고 기본값으로 돈다**(거절하지 않는다): *\"Warning: Unknown --effort value 'banana' — ignoring it and using the default effort.\"* 경고는 **stderr** 로 가고 우리는 요청한 노력을 대장에 적는다 — **표가 낡으면 기록과 실제가 어긋난다.** 그래서 이 표를 호출 전에 대조한다. 🟢 **260923 CLI 2.1.280 회귀 확인** — 기존 여섯 모델 전부 정상이고 `modelUsage` 로 신원까지 맞췄다. `claude-mythos-5-1` 은 이 계정에서 안 열린다(등재하지 않았다)."
+  },
+  "codex": {
+   "_확인법": "실호출 (목록 명령 없음)",
+   "_확인일": "261029",
+   "models": {
+    "gpt-5.6-sol": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    },
+    "gpt-5.6-terra": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    },
+    "gpt-5.6-luna": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    },
+    "gpt-6-astra": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "260910",
+     "_확인": "🟢 **CLI 0.153.4 로 열렸다.** 0.151.0-alpha 에서는 서버가 400 으로 거절했다 (\"requires a newer version of Codex\"). 사용자가 ChatGPT.app 을 올려 풀렸다. 여섯 칸 전부 실호출로 확인(260910).",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다."
+    },
+    "gpt-5.5": {
+     "_차단": "🔴 **261106 ChatGPT 계정 codex 에서 거절된다**(실호출: \"The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account\"; codex 모델 목록 캐시에도 없다). 대신 gpt-6.1-terra 등을 쓰라.",
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ],
+     "_확인일": "260910",
+     "_확인": "🟢 실호출 통과. **`max` 는 없다** — 서버가 열거했다: *\"'max' is not supported with the 'gpt-5.5' model. Supported values are: 'none','low','medium','high','xhigh'.\"* `<주소>` 260910 표(xhigh 가 최상)와 일치한다. ⚠️ 이름에 접미가 없다 — `gpt-5.5-sol`·`-terra`·`-luna`·`-codex` 는 전부 거절됐다."
+    },
+    "gpt-6-sol": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "260923",
+     "_확인": "🟢 여섯 칸 전부 실호출 확인(`minimal` 은 거절 — 5.6 계열과 같은 모양). 출시 260922.",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다."
+    },
+    "gpt-6-luna": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "260923",
+     "_확인": "🟢 실호출 확인. 칸 모양은 `gpt-6-sol` 과 같다.",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다."
+    },
+    "gpt-6-terra": {
+     "efforts": [],
+     "_확인일": "260923",
+     "_차단": "🔴 **존재하지 않는다 — GPT-6 에는 Terra 등급이 없다**(사용자 확정 260923). 5.6 의 중간 등급이 GPT-6 에서 없어졌다. 계열은 `astra`(최상)·`sol`(중)·`luna`(저) 셋이다. ⚠️ 서버 문구는 오해를 부른다 — \"not supported when using Codex with a ChatGPT account\" 라 **계정 등급 문제처럼 읽히지만 아니다(260930: 이 문구는 없는 이름에도 똑같이 나온다 — 판별력이 없다).** 그래서 여기 적어 둔다: **기다리지 말고 다른 모델을 쓰라.** `gpt-5.6-terra` 는 살아 있다(그쪽은 좌표도 있다)."
+    },
+    "gpt-6.1-sol": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "260930",
+     "_확인": "🟢 ChatGPT.app 26.928(codex-cli **0.159.0**)로 열렸다. 다섯 칸 실호출 통과, `minimal` 은 서버가 거절하며 목록을 열거했다. 0.155.0-alpha.16.3 에서는 *\"not supported when using Codex with a ChatGPT account\"* 였다 — **CLI 가 새 모델을 몰라서 나는 문구였다**(없는 이름에도 똑같이 나온다).",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다."
+    },
+    "gpt-6.1-terra": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "261029",
+     "_확인": "🟢 `models_check --probe` 실호출 1회 통과(기본 노력). `~/.codex/models_cache.json`(261028 갱신)에 `gpt-6.1-terra` 가 올라 있다(맥락창 500,000). 노력 다섯 칸은 캐시의 `low~max` 와 `gpt-6.1-sol` 모양을 따랐고 칸별 실호출은 안 했다(캐시의 `ultra` 는 칸이 아니다 — 260910).",
+     "_단가없음": "⚠️ `config/pricing.json` 에 단가가 없다 — 공식 단가를 아직 못 찾았다(집계 사이트는 5.6 terra 만 나온다). 하네스는 '미제공' 으로 처리한다. 출처 확인 뒤 추가하라.",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다."
+    },
+    "gpt-6.2-sol": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "261214",
+     "_확인": "🟢 261214 `fanout --allow-unlisted-model --smoke` 실호출 통과. 모델 목록 캐시(`~/.codex/models_cache.json`, CLI 0.177.4)에 올라 있다. 노력 칸은 캐시의 `low~max` 다섯 칸을 따랐다 — 캐시에는 `ultra`(자동 위임)·`persistent`(장기 작업, 6.3-astra 만)도 있으나 fanout 은 `persistent` 를 거절하고(가능: low~max) `ultra` 는 서버로 안 가는 것으로 확인돼 있다(260910) — 칸으로 안 쓴다.",
+     "_단가없음": "🟢 단가는 `config/pricing.json` 에 공식값으로 넣었다(261214)."
+    },
+    "gpt-6.2-astra": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "261214",
+     "_확인": "🟢 261214 `fanout --allow-unlisted-model --smoke` 실호출 통과. 모델 목록 캐시(`~/.codex/models_cache.json`, CLI 0.177.4)에 올라 있다. 노력 칸은 캐시의 `low~max` 다섯 칸을 따랐다 — 캐시에는 `ultra`(자동 위임)·`persistent`(장기 작업, 6.3-astra 만)도 있으나 fanout 은 `persistent` 를 거절하고(가능: low~max) `ultra` 는 서버로 안 가는 것으로 확인돼 있다(260910) — 칸으로 안 쓴다.",
+     "_단가없음": "🟢 단가는 `config/pricing.json` 에 공식값으로 넣었다(261214)."
+    },
+    "gpt-6.3-astra": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "261214",
+     "_확인": "🟢 261214 `fanout --allow-unlisted-model --smoke` 실호출 통과. 모델 목록 캐시(`~/.codex/models_cache.json`, CLI 0.177.4)에 올라 있다. 노력 칸은 캐시의 `low~max` 다섯 칸을 따랐다 — 캐시에는 `ultra`(자동 위임)·`persistent`(장기 작업, 6.3-astra 만)도 있으나 fanout 은 `persistent` 를 거절하고(가능: low~max) `ultra` 는 서버로 안 가는 것으로 확인돼 있다(260910) — 칸으로 안 쓴다. `low`·`max` 두 칸 실호출 확인(나머지 세 칸은 칸별 실호출 안 함).",
+     "_단가": "🟢 `pricing.json` 에 OpenAI 공식값을 넣었다(261214)."
+    }
+   },
+   "_주의": "⚠️ **보고 이름이 없다** — codex 는 어느 모델이 돌았는지 안 알려준다. 단가가 20배 차이 난다(`gpt-6-astra` 입력 $10 대 `luna` $0.20) — `config/pricing.json` 참조. 🔴 **260910 정정 — `ultra` 는 노력 칸이 아니다.** 같은 날 오전에 「`ultra` 가 돌아왔다」고 여섯 칸으로 적었는데 **틀렸다.** `-c model_reasoning_effort=ultra` 는 통과하지만 **CLI 가 그 값을 서버로 보내지 않는다** — 근거: 서버가 `banana` 를 거절하며 열거한 목록(`none·minimal·low·medium·high·xhigh·max`)에 `ultra` 가 없고, `gpt-5.5` 는 `max` 를 **거절**하는데 `ultra` 는 통과한다(보냈다면 같이 거절됐어야 한다). **즉 조용히 무시된다** — 통과가 곧 지원이 아니다. `minimal` 은 파라미터 목록엔 있으나 **모델 넷이 다 거절**했다. 🔴 **260923 — GPT-6 계열이 나왔다(`sol`·`luna`, 출시 260922).** 칸 모양은 5.6 과 같다(`low`~`max` 5칸, `minimal` 거절). ⭐ **단가는 절반이다** — `gpt-6-sol` $2/$10 대 `gpt-5.6-sol` $4/$20. **맥락창이 1,050,000 토큰**이라 272K 긴구간에 실제로 닿을 수 있다(5.6 때는 사실상 안 닿았다).",
+   "_CLI": "0.177.4 (261214 gpt-6.3-astra 실호출 확인)"
+  },
+  "agy": {
+   "_확인법": "`agy models` (**정본 목록이 있는 유일한 벤더**)",
+   "_확인일": "261206",
+   "_CLI": "1.5.25",
+   "models": {
+    "gemini-3.7-flash": {
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "_차단": "🔴 **261014 agy 에서 사라졌다**(`agy models` 목록에 없고, 실호출이 「사용 가능 모델 목록」을 돌려주며 거절 — CLI 1.3.5). 대신 `gemini-3.8-flash` 를 쓰라. 사다리·등급표에 이 칸이 남아 있으면 audit 갱신 전까지 **호출 불가**다."
+    },
+    "gemini-3.6-flash": {
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "_차단": "🔴 **261014 agy 에서 사라졌다**(`agy models` 목록에 없고, 실호출이 「사용 가능 모델 목록」을 돌려주며 거절 — CLI 1.3.5). 대신 `gemini-3.8-flash` 를 쓰라. 사다리·등급표에 이 칸이 남아 있으면 audit 갱신 전까지 **호출 불가**다."
+    },
+    "gemini-3.1-pro": {
+     "efforts": [
+      "low",
+      "high"
+     ],
+     "_확인": "벤더 거절 문구: `gemini-3.1-pro has no \"medium\" effort (available: low, high)` (260902)",
+     "_차단": "🔴 **261014 agy 에서 사라졌다**(`agy models` 목록에 없고, 실호출이 「사용 가능 모델 목록」을 돌려주며 거절 — CLI 1.3.5). 대신 `gemini-3.8-flash` 를 쓰라. 사다리·등급표에 이 칸이 남아 있으면 audit 갱신 전까지 **호출 불가**다."
+    },
+    "gpt-oss-120b-medium": {
+     "efforts": [],
+     "_확인일": "261004",
+     "_기원": "OpenAI (공개 가중치)",
+     "_확인": "🟢 실호출 OK. 이 이름 자체가 노력을 담는다 — `--effort` 를 주지 않는다(bare `gpt-oss-120b` 는 `medium` 만 받는다). 한도는 「Claude and GPT models」 묶음.",
+     "_차단": "🔴 **261206 agy 에서 사라졌다**(agy CLI 1.5.25 `agy models` 목록에 없고, 실호출이 \"model gpt-oss-120b-medium is not recognized as a known model\" 로 거절). 한도 묶음 「Claude and GPT models」 에는 이제 Claude 만 남았다."
+    },
+    "gemini-3.8-flash": {
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "_확인일": "260924",
+     "_확인": "🟢 `agy models` 목록에 있다(`-low`·`-medium`·`-high`) + 세 칸 실호출 통과. `xhigh` 는 거절(*\"valid: low, medium, high\"*). 출시 260902 — **우리 260902 목록 대조 뒤에 나와 놓쳤다.**",
+     "_좌표없음": "⚠️ **사다리 좌표가 없다** — `_meta/MODEL_CHOICE.md` 는 잰 모델만 싣는다. **새 모델이 옛 모델의 자리를 물려받지 않는다**(<주소> 260910). 부르는 것은 자유이나 **배정 근거로 인용하지 마라.** 측정은 `<주소>` 소관이다.",
+     "_차단": "🔴 **261206 agy 에서 사라졌다**(agy CLI 1.5.25 `agy models` 목록에 없고, 실호출이 `--effort is not supported for model \"gemini-3.8-flash\"` 로 **모델 선택을 거절**한다 — 부동산 데스크가 228번 연속 같은 실패(12/05~06)). 대신 `gemini-4-hydrogen`·`gemini-4-neon`·`gemini-4-carbon` 을 쓴다. 사다리·등급표에 이 칸이 남아 있으면 audit 갱신 전까지 **호출 불가**다."
+    },
+    "claude-opus-5-5": {
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "_확인일": "261004",
+     "_기원": "Anthropic",
+     "_확인": "🟢 agy 호스팅 **Anthropic** 모델. `agy models` 목록 + 세 칸 실호출(261004), `xhigh` 는 agy 가 거절(\"has no xhigh effort\"). ⚠️ **claude 벤더의 같은 이름과 다른 자리다** — 한도는 agy 의 「Claude and GPT models」 묶음에서 깎인다(claude 구독과 별개). ⚠️ **단가 비공개**(agy 는 크레딧 비례 차감) — 대장 금액은 「미제공」이고, **사용량은 `fanout --quota` 로 본다.**"
+    },
+    "claude-sonnet-5-5": {
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "_확인일": "261004",
+     "_기원": "Anthropic",
+     "_확인": "🟢 agy 호스팅 **Anthropic** 모델. `agy models` 목록 + 세 칸 실호출(261004), `xhigh` 는 agy 가 거절(\"has no xhigh effort\"). ⚠️ **claude 벤더의 같은 이름과 다른 자리다** — 한도는 agy 의 「Claude and GPT models」 묶음에서 깎인다(claude 구독과 별개). ⚠️ **단가 비공개**(agy 는 크레딧 비례 차감) — 대장 금액은 「미제공」이고, **사용량은 `fanout --quota` 로 본다.**"
+    },
+    "gemini-4-hydrogen": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ],
+     "_확인일": "261113",
+     "_기원": "Google",
+     "_확인": "🟢 **261113 열렸다** — `agy models` 에 low·medium·high·xhigh 로 나온다. low·medium·high 세 칸 `Reply with exactly: ok` 실호출 통과(<주소>, mmi). ⚠️ `xhigh` 는 CLI 목록에 있으나 **우리 화이트리스트가 agy 노력을 low·medium·high 로 막아 못 불렀다 — 미확인**(열려면 agy 공통 노력 표를 모델별로 풀어야 한다). 단가는 `config/pricing.json` 에 없다.",
+     "_좌표없음": "⚠️ **사다리 좌표가 없다** — `_meta/MODEL_CHOICE.md` 는 잰 모델만 싣는다. **새 모델이 옛 모델의 자리를 물려받지 않는다**(<주소> 260910). 부르는 것은 자유이나 **배정 근거로 인용하지 마라.** 측정은 `<주소>` 소관이다."
+    },
+    "gemini-4-argon": {
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "_확인일": "261018",
+     "_기원": "Google",
+     "_확인": "🟢 **261018 열렸다** — agy CLI 1.4.0 `agy models` 에 low·medium·high 로 나온다(이 계정은 Pro). 세 칸 실호출 정답(17×23=391), high 에서만 생각 토큰 187. `xhigh` 는 agy 가 거절(\"has no xhigh effort\"). 261014 엔 Ultra 전용이라 막혀 있었다.",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다.",
+     "_차단": "🔴 **261206 agy 에서 사라졌다**(agy CLI 1.5.25 `agy models` 목록에 없고, 실호출이 `--effort is not supported for model \"gemini-4-argon\"` 로 **모델 선택을 거절**한다 — 부동산 데스크가 228번 연속 같은 실패(12/05~06)). 대신 `gemini-4-hydrogen`·`gemini-4-neon`·`gemini-4-carbon` 을 쓴다. 사다리·등급표에 이 칸이 남아 있으면 audit 갱신 전까지 **호출 불가**다."
+    },
+    "gemini-4-neon": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ],
+     "_확인일": "261206",
+     "_기원": "Google",
+     "_좌표없음": "⚠️ **사다리 좌표가 없다** — `_meta/MODEL_CHOICE.md` 는 잰 모델만 싣는다. **새 모델이 옛 모델의 자리를 물려받지 않는다**(<주소> 260910). 부르는 것은 자유이나 **배정 근거로 인용하지 마라.** 측정은 `<주소>` 소관이다.",
+     "_확인": "🟢 **261206 등재** — agy CLI 1.5.25 `agy models` 에 low·medium·high·xhigh 로 나온다. low 실호출 통과(<주소>, mmi). 단가는 `config/pricing.json` 에 없다."
+    },
+    "gemini-4-carbon": {
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "_확인일": "261206",
+     "_기원": "Google",
+     "_좌표없음": "⚠️ **사다리 좌표가 없다** — `_meta/MODEL_CHOICE.md` 는 잰 모델만 싣는다. **새 모델이 옛 모델의 자리를 물려받지 않는다**(<주소> 260910). 부르는 것은 자유이나 **배정 근거로 인용하지 마라.** 측정은 `<주소>` 소관이다.",
+     "_확인": "🟢 **261206 등재** — agy CLI 1.5.25 `agy models` 에 low·medium·high 로 나온다. low 실호출 통과(<주소>, mmi). 단가는 `config/pricing.json` 에 없다."
+    }
+   },
+   "_주의": "⚠️ **목록이 바뀐다** — 260828 에 있던 `gemini-3.5-flash`·`gemini-3.5-flash-lite` 가 260902 에 없다. `agy` 는 **노력을 모델명 접미로** 표현하므로 `agy models` 출력에서 접미를 뺀 형태로 적었다. 접미 있는 이름과 `--effort` 를 함께 주면 종료코드 1 로 거부된다. 🔴 261004 — `claude-sonnet-4-6`·`claude-opus-4-6-thinking` 이 목록에서 **사라져** 뺐다. 5.5 두 모델이 들어왔다."
+  },
+  "grok": {
+   "_확인법": "`--effort banana` 로 **모델별 열거**를 받는다(grok 은 모델마다 목록이 다르다). 목록 명령은 없다.",
+   "_확인일": "261029",
+   "_CLI": "1.0.4",
+   "models": {
+    "grok-4.6": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ],
+     "_확인": "🟢 260924 재확인 — 네 칸 전부 실호출 통과(CLI 열거와 일치)."
+    },
+    "grok-4.5": {
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "_확인": "🔴 **260924 정정 — `xhigh` 는 없다.** 260902 등재 때 4.6 의 네 칸을 **4.5 에도 그대로** 적었다 — 모델별로 안 쟀다. CLI 가 **모델마다 다르게 열거**한다: 4.5 *\"use one of: high, medium, low\"* · 4.6 *\"use one of: xhigh, high, medium, low\"*. `<주소>` r15 에서 23회가 전부 이 거절로 죽었다."
+    },
+    "grok-4.7": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ],
+     "_확인일": "260924",
+     "_확인": "🟢 CLI 열거(*\"use one of: xhigh, high, medium, low\"*) + 네 칸 전부 실호출, `modelUsage` 가 `grok-4.7-build` 를 돌려줬다. 출시 260921. CLI 1.0.4 그대로 열렸다(올릴 필요 없었다). `grok-5` 는 아직 없다(*\"Couldn't set model\"*).",
+     "_좌표없음": "⚠️ **사다리 좌표가 없다** — `_meta/MODEL_CHOICE.md` 는 잰 모델만 싣는다. **새 모델이 옛 모델의 자리를 물려받지 않는다**(<주소> 260910). 부르는 것은 자유이나 **배정 근거로 인용하지 마라.** 측정은 `<주소>` 소관이다."
+    },
+    "grok-4.7-build-fast": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ],
+     "_확인일": "261029",
+     "_확인": "🟢 `grok models` 목록(4.7·**4.7-build-fast**·4.6·4.5) + `--effort banana` 열거(*\"use one of: xhigh, high, medium, low\"*) + `models_check --probe` 실호출 1회 통과.",
+     "_단가없음": "⚠️ 단가 미확정 — 'Grok 4.7 Fast'는 Cursor·Grok Build 전용이고 입력 $4/출력 $12(단일 출처, 미확인)로 알려졌다. pricing.json 에 없다 → '미제공'.",
+     "_좌표없음": "⚠️ 사다리 좌표가 없다 — 배정 근거로 인용하지 마라."
+    }
+   },
+   "_주의": "⚠️ **보고 이름이 요청과 다르다** — `grok-4.6` 을 주면 `grok-4.6-build` 로 보고한다. 대조할 때 접미를 감안한다."
+  },
+  "mimo": {
+   "_확인법": "실호출 — `claude --bare` + MiMo 끝점(sgp)",
+   "_확인일": "261005",
+   "_CLI": "claude 2.1.280 (빌림)",
+   "models": {
+    "mimo-v2.6-pro": {
+     "efforts": [],
+     "_기원": "Xiaomi",
+     "_확인": "🟢 실호출 OK — `modelUsage` 가 `mimo-v2.6-pro` 를 돌려줬다(261005). 노력은 **미확인이라 보내지 않는다**.",
+     "_노력": "노력 칸 **없음** — 261005 실측: `output_config.effort` 를 low/high/max 로 바꿔도 출력 2,356/2,368/2,155 토큰으로 **차이가 없다(무시된다).** **조절되는 것은 사고 켬/끔뿐**이다 — 끄면 549 토큰·사고 0 이고 **답이 틀렸다**(36, 정답 27). 하네스는 기본(사고 켬)으로 부른다.",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다."
+    },
+    "mimo-v2.6-flash": {
+     "efforts": [],
+     "_기원": "Xiaomi",
+     "_확인": "🟢 실호출 OK(261005). 첫 호출 82초(이후 수 초) — 차가운 시작으로 보인다.",
+     "_노력": "노력 칸 **없음** — 261005 실측: `output_config.effort` 를 low/high/max 로 바꿔도 출력 2,356/2,368/2,155 토큰으로 **차이가 없다(무시된다).** **조절되는 것은 사고 켬/끔뿐**이다 — 끄면 549 토큰·사고 0 이고 **답이 틀렸다**(36, 정답 27). 하네스는 기본(사고 켬)으로 부른다.",
+     "_좌표있음": "r15 사다리에 좌표가 있다(261029 확인 — audit generated/ladder.tsv). 옛 「좌표없음」 표지는 뗐다."
+    },
+    "mimo-v2.5-pro": {
+     "_차단": "🔴 **벤더에서 사라졌다**(`models_check --list` 261029: 벤더 정본 대화 모델은 v2.6 둘뿐). 호출하지 말고 `mimo-v2.6-pro`·`mimo-v2.6-flash` 를 쓴다. (요청 <주소> 261029)",
+     "efforts": [],
+     "_기원": "Xiaomi",
+     "_확인": "🟢 Token Plan 키로 실호출 OK(261005, 직접 API).",
+     "_노력": "노력 칸 **없음** — 261005 실측: `output_config.effort` 를 low/high/max 로 바꿔도 출력 2,356/2,368/2,155 토큰으로 **차이가 없다(무시된다).** **조절되는 것은 사고 켬/끔뿐**이다 — 끄면 549 토큰·사고 0 이고 **답이 틀렸다**(36, 정답 27). 하네스는 기본(사고 켬)으로 부른다.",
+     "_좌표없음": "⚠️ **사다리 좌표가 없다**(가정판 r07 에만 있다) — 배정 근거로 인용하지 마라. 측정은 `<주소>` 소관이다."
+    },
+    "mimo-v2.5": {
+     "_차단": "🔴 **벤더에서 사라졌다**(`models_check --list` 261029: 벤더 정본 대화 모델은 v2.6 둘뿐). 호출하지 말고 `mimo-v2.6-pro`·`mimo-v2.6-flash` 를 쓴다. (요청 <주소> 261029)",
+     "efforts": [],
+     "_기원": "Xiaomi",
+     "_확인": "🟢 Token Plan 키로 실호출 OK(261005, 직접 API).",
+     "_노력": "노력 칸 **없음** — 261005 실측: `output_config.effort` 를 low/high/max 로 바꿔도 출력 2,356/2,368/2,155 토큰으로 **차이가 없다(무시된다).** **조절되는 것은 사고 켬/끔뿐**이다 — 끄면 549 토큰·사고 0 이고 **답이 틀렸다**(36, 정답 27). 하네스는 기본(사고 켬)으로 부른다.",
+     "_좌표없음": "⚠️ **사다리 좌표가 없다**(가정판 r07 에만 있다) — 배정 근거로 인용하지 마라. 측정은 `<주소>` 소관이다."
+    }
+   },
+   "_주의": "⚠️ **자기를 Claude 라고 소개한다** — `--bare` 여도 claude CLI 의 시스템 프롬프트가 붙기 때문이다. **무엇이 돌았는지는 `modelUsage` 로 본다**(자기소개가 아니라). ⚠️ claude CLI 가 내는 `total_cost_usd` 는 Anthropic 단가로 지은 값이라 **버린다** — 금액은 크레딧 환산 「추정」."
+  }
+ },
+ "_노력_화이트리스트": "🔴 **260902 신설 — 이 파일이 「모델명 + 허용 노력」의 정본이다.** 전에는 이름은 여기, 노력은 `vendors.py` 에 갈라져 있었고 **노력 표가 표시에만 쓰여** 하네스가 지원하지 않는 노력을 그대로 보냈다(agy 3종이 벤더에게 거절당했다). 이제 `vendors.effort_rungs()` 가 이 파일을 먼저 읽고, `doc_check` 가 README 표와 대조한다.",
+ "_노력_빈칸의_뜻": "`efforts: []` 는 **「모르겠다」가 아니라 「이 모델은 `--effort` 를 안 받는다」**는 뜻이다. 하네스가 플래그를 **빼고** 부른다 — 대체가 아니라 올바른 호출이다. 목록에 없는 값을 주면 **조용히 가까운 칸으로 바꾸지 않고 거절한다**(호출을 쓰기 전에).",
+ "_최종갱신": "260930"
+}
