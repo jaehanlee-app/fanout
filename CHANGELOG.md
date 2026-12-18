@@ -13,6 +13,12 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-18 (2) — 그림자(직접 대화) 사용량을 홈페이지에 + 하루 1회 측정
+- `scripts/shadow_refresh.py` 신설: `shadow_usage.py` 를 최근 60일로 돌려 `~/.brain_runs/shadow/<기기>.json` 을 남기고 페이지를 다시 만든다. launchd `com.brain.wiring-shadow`(매일 05:10, mmi 가동).
+- `build_stats_page.py` 에 「직접 대화(그림자)」 구간: 벤더별 표·일별 막대·모델별 상위 10. fanout 대장과 **합치지 않는다**. 첫 값(맥미니, 10/19~12/18): claude 직접 대화 $5,778 대 대장 $345(그림자 94%), codex 직접 $18 대 대장 $2,452(1%). 정가 환산 추정이며 구독 청구액이 아니다.
+- 한계: 이 기기 기록만. mba·mbp 는 각 기기에서 `shadow_refresh.py` 를 돌려 JSON 을 이 폴더에 두면 페이지가 합쳐 읽는다(전달 길은 미정 — mbp 코드 전달 문제와 같은 부류).
+- fanout 코드 저장소(GitHub)는 사용자 결정 대기 — 로컬 git(main, 태그 v2.46.3)까지만 준비, 푸시 안 함.
+
 ## 2026-12-18 — 홈페이지 공간 첫 화면 미리보기 그림
 - `build_stats_page.py` 가 `preview.png`(숫자 3칸: 최근 N일 호출·추정 $·오늘 + 일별 비용 막대, PIL)를 같이 만들고 `index.md` 머리말에 `app_preview: preview.png` 를 단다. 6시간 자동 갱신 때 그림도 갱신. 대장이 38일치뿐이라 「60일」이 아니라 있는 날 전부(38일)다.
 
