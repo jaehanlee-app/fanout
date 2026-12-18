@@ -24,6 +24,15 @@ def load(paths):
                 yield {"_broken": True}
 
 
+def host_label(h):
+    """기기 이름에서 사람 이름 조각을 빼고 역할 이름으로 바꾼다(QA 261218)."""
+    low = (h or "").lower()
+    for k, v in (("macmini", "맥미니"), ("macbook-air", "맥북에어"), ("macbookair", "맥북에어"), ("macbook-pro", "맥북프로"), ("macbookpro", "맥북프로")):
+        if k in low:
+            return v
+    return "기기"
+
+
 def esc(x):
     return html.escape(str(x))
 
@@ -41,7 +50,7 @@ def stacked(days, series, vendors, w=640, h=260):
     ml, mb, mt = 56, 36, 10
     pw, ph = w - ml - 10, h - mb - mt
     bw = pw / max(len(days), 1)
-    out = [f'<div class="sc"><svg viewBox="0 0 {w} {h}" style="min-width:{w}px" width="100%" role="img" aria-label="일별 추정 비용 누적 막대">']
+    out = [f'<div class="sc chart"><svg viewBox="0 0 {w} {h}" style="min-width:{w}px" width="100%" role="img" aria-label="일별 추정 비용 누적 막대">']
     for i in range(5):
         y = mt + ph - ph * i / 4
         out.append(f'<line x1="{ml}" x2="{w-10}" y1="{y:.1f}" y2="{y:.1f}" stroke="#ddd"/>'
@@ -60,10 +69,10 @@ def stacked(days, series, vendors, w=640, h=260):
             out.append(f'<text x="{ml+k*bw+bw/2:.1f}" y="{h-14}" font-size="13" text-anchor="middle" fill="#555">{d[5:]}</text>')
     out.append("</svg></div>")
     leg = " ".join(f'<span><i style="background:{COLORS.get(v,"#999")}"></i>{v}</span>' for v in vendors)
-    return "".join(out) + f'<div class="leg">{leg}</div>'
+    return "".join(out) + f'<div class="leg">{leg}</div><p class="hint">← 가로로 밀면 이전 날짜 (최근 날짜가 먼저 보인다)</p>'
 
 
-def preview(days, daily, dcalls, vendors, out_path):
+def preview(days, daily, dcalls, vendors, out_path, sh=None):
     """공간 첫 화면용 그림 한 장(PNG) — 숫자 3칸 + 일별 비용 막대. PIL 이 없으면 건너뛴다."""
     try:
         from PIL import Image, ImageDraw, ImageFont
@@ -85,6 +94,8 @@ def preview(days, daily, dcalls, vendors, out_path):
     last = days[-1]
     tiles = [(f"최근 {len(days)}일 호출", f"{tot_calls:,}"), (f"최근 {len(days)}일 추정 $", f"${tot_usd:,.0f}"), (f"오늘({last[5:]})", f"{dcalls[last]:,}건 · ${sum(daily[last].values()):,.0f}")]
     d.text((40, 24), "fanout 사용량·비용 (배선팀)", font=font(34), fill="#111")
+    if sh:
+        d.text((W - 40, 30), f"fanout 대장 ${tot_usd:,.0f} · 직접 대화(그림자) 추정 ${sh:,.0f} — 따로 셈", font=font(24), fill="#b45309", anchor="ra")
     for i, (lab, val) in enumerate(tiles):
         x = 40 + i * 380
         d.rounded_rectangle((x, 84, x + 350, 214), 12, fill="#f3f4f6")
@@ -130,7 +141,7 @@ def shadow_section():
             d = json.loads(f.read_text(encoding="utf-8"))
         except Exception:
             continue
-        hosts.append(f"{d.get('host','?')}({d.get('since')}~{d.get('until')})")
+        hosts.append(f"{host_label(d.get('host'))} {d.get('since')}~{d.get('until')}")
         since = min(since, d["since"]) if since else d["since"]
         until = max(until, d["until"]) if until else d["until"]
         for r in d.get("rows", []):
@@ -155,13 +166,13 @@ def shadow_section():
         share = f'{100*c["usd"]/(c["usd"]+lg):.0f}%' if (c["usd"] + lg) else "-"
         rows.append((v, f'{c["n"]:,.0f}', f'${c["usd"]:,.0f}', f'${lg:,.0f}', share))
     top = [(k, f'{c["n"]:,.0f}', f'${c["usd"]:,.2f}') for k, c in sorted(bymodel.items(), key=lambda kv: -kv[1]["usd"])[:10]]
-    h = ('<h2>직접 대화(그림자) — fanout 대장에 안 잡히는 사용</h2>'
+    h = ('<div class="shadow"><h2 style="margin-top:0">직접 대화(그림자) — fanout 대장에 안 잡히는 사용</h2>'
          f'<div class="note">세션 기록(claude·codex)을 정가로 환산한 <b>추정</b>이다 · 구독 청구액이 아니다 · 위 fanout 수치와 <b>합치지 않는다</b> · 기록 기기: {esc(", ".join(hosts))}</div>'
          + table(["벤더", "직접 대화 호출", "직접 대화 추정 $", "같은 기간 fanout 대장 $", "그림자 비중"], rows, right=range(1, 5))
          + "<h3>일별 직접 대화 추정 비용</h3>" + stacked(days, byday, dv)
-         + "<h3>모델별 상위 10</h3>" + table(["벤더 · 모델", "호출", "추정 $"], top, right=[1, 2]))
+         + "<h3>모델별 상위 10</h3>" + table(["벤더 · 모델", "호출", "추정 $"], top, right=[1, 2]) + "</div>")
     tot = sum(sum(byday[x].values()) for x in days)
-    return h, tot
+    return h, (tot, since, until)
 
 
 
@@ -213,29 +224,35 @@ def main():
     mt_ = [(k, f(c["n"]), f(c["err"]), d2(c["usd_rep"]), d2(c["usd_est"])) for k, c in top(bym, 15)]
     kt = [(k, f(c)) for k, c in kinds.most_common(12)]
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    shadow_html, _shadow_tot = shadow_section()
+    shadow_html, _st = shadow_section()
+    fan_tot = sum(sum(daily[x].values()) for x in days)
+    fan_usd = f"${fan_tot:,.0f}"
+    sh_usd = f"${_st[0]:,.0f}" if _st else "미측정"
+    sh_period = f"{_st[1][5:]}~{_st[2][5:]}" if _st else "-"
+    days_n = len(days)
     page = f"""<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>fanout 사용량·비용</title><style>
 body{{font:15px/1.55 -apple-system,sans-serif;max-width:920px;margin:16px auto;padding:0 12px;color:#222}}
 h1{{font-size:20px}}h2{{font-size:16px;margin-top:26px}}h3{{font-size:14px;margin:14px 0 4px}}table{{border-collapse:collapse;width:100%;margin:8px 0}}
 th,td{{border-bottom:1px solid #e5e5e5;padding:4px 8px;text-align:left}}td.r{{text-align:right;font-variant-numeric:tabular-nums}}
 .note{{background:#fff7e6;border-left:3px solid #d97706;padding:6px 10px;margin:8px 0;font-size:13px}}
-.leg span{{margin-right:14px;font-size:13px}}.sc{{overflow-x:auto}}th,td{{font-size:13px}}.leg i{{display:inline-block;width:10px;height:10px;margin-right:4px}}
+.leg span{{margin-right:14px;font-size:13px}}.sc{{overflow-x:auto}}.shadow{{border-top:3px solid #d97706;background:#fffaf0;margin-top:34px;padding:14px 10px 4px}}.hint{{font-size:12px;color:#666;margin:0}}.sum{{font-size:16px;font-weight:600;background:#f3f4f6;padding:8px 12px;border-radius:6px;margin:8px 0}}th,td{{font-size:13px}}.leg i{{display:inline-block;width:10px;height:10px;margin-right:4px}}
 </style></head><body>
 <h1>fanout 사용량·비용 요약</h1>
 <p><b>호출 수·사용량·실패를 보는 화면</b> · 마지막 생성 {now}<br><span style="color:#555">대장 {n:,}줄 · {first} ~ {last} · 깨진 줄 {broken}</span></p>
+<div class="sum">fanout 대장 {fan_usd} · 직접 대화(그림자) 추정 {sh_usd} — 따로 셈, 합치지 않음<br><span style="font-weight:400;font-size:13px;color:#555">fanout {days_n}일 · 그림자 {sh_period}</span></div>
 <div class="note">⚠️ 사용량이며 잔량이 아니다 · 보고값과 추정값은 별도(합치지 않음).<br>하네스를 지난 호출만, 이 기기의 대장만 읽었다. 추정 $는 실제 청구액이 아니라 토큰×단가 환산치다.</div>
-<h2>일별 추정 비용 (최근 {a.days}일, 벤더별 누적)</h2>{stacked(days, daily, vendors)}
+{shadow_html}
+<h2>fanout — 일별 추정 비용 (최근 {a.days}일, 벤더별 누적)</h2>{stacked(days, daily, vendors)}
 <h2>벤더별</h2>{table(["벤더","호출","실패","입력 토큰","출력 토큰","벤더보고 $","추정 $"], vt, right=range(1,7))}
 <h2>부른 쪽(caller)별 상위 15 — 호출 수 순</h2>{table(["caller","호출","실패","벤더보고 $","추정 $"], ct, right=range(1,5))}
 <h2>모델별 상위 15 — 호출 수 순</h2>{table(["벤더 · 모델","호출","실패","벤더보고 $","추정 $"], mt_, right=range(1,5))}
 <h2>실패 갈래(err_kind)</h2>{table(["갈래","건수"], kt, right=[1])}
-{shadow_html}
 <p style="font-size:13px;color:#555;overflow-wrap:anywhere">갱신: <code>python3 Code/d260817_multivendor_cli_wiring/scripts/build_stats_page.py</code> (대장 <code>~/.brain_runs/ledger.jsonl</code>) · 사다리 정본: Code/d260817_multivendor_cli_wiring/VENDOR_LADDER.md</p>
-</body></html>"""
+<script>document.querySelectorAll(".chart").forEach(function(e){{e.scrollLeft=e.scrollWidth}})</script></body></html>"""
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "stats.html").write_text(page, encoding="utf-8")
-    preview(days, daily, dcalls, vendors, OUT / "preview.png")
+    preview(days, daily, dcalls, vendors, OUT / "preview.png", _st[0] if _st else None)
     (OUT / "index.md").write_text(f"""---
 title: 배선팀 — fanout 사용량·비용
 app: _meta/site/@proj_multivendor-wiring/stats.html
@@ -244,6 +261,8 @@ app_preview: preview.png
 # 🔌 fanout 사용량·비용 (<주소>)
 
 **호출 수·사용량·실패를 보는 화면** · 마지막 생성 {now}
+
+**fanout 대장 {fan_usd} · 직접 대화(그림자) 추정 {sh_usd} — 따로 셈, 합치지 않음** (fanout {days_n}일 · 그림자 {sh_period})
 
 > ⚠️ 사용량이며 잔량이 아니다 · 보고값과 추정값은 별도(합치지 않음).
 

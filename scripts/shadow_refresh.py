@@ -9,7 +9,9 @@ import datetime, pathlib, socket, subprocess, sys
 HERE = pathlib.Path(__file__).resolve().parent
 OUT = pathlib.Path.home() / ".brain_runs" / "shadow"
 OUT.mkdir(parents=True, exist_ok=True)
-host = "".join(c if c.isalnum() or c in "-_" else "_" for c in socket.gethostname().split(".")[0])
+_h = socket.gethostname().lower()
+# 파일 이름에 사람 이름 조각이 안 들어가게 역할 이름으로(QA 261218)
+host = next((v for k, v in (("macmini", "macmini"), ("macbook-air", "macbookair"), ("macbookair", "macbookair"), ("macbook-pro", "macbookpro"), ("macbookpro", "macbookpro")) if k in _h), "device")
 since = (datetime.date.today() - datetime.timedelta(days=60)).isoformat()
 tmp = OUT / f"{host}.json.tmp"
 r = subprocess.run([sys.executable, str(HERE / "shadow_usage.py"), "--since", since, "--json", str(tmp)],
