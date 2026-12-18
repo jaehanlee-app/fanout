@@ -116,6 +116,55 @@ def preview(days, daily, dcalls, vendors, out_path):
     im.save(out_path, optimize=True)
 
 
+def shadow_section():
+    """그림자(직접 대화) 구간 — ~/.brain_runs/shadow/*.json (기기별). 대장과 합치지 않고 따로 보인다."""
+    files = sorted((pathlib.Path.home() / ".brain_runs" / "shadow").glob("*.json"))
+    if not files:
+        return "<h2>직접 대화(그림자)</h2><p>아직 측정 파일이 없다 — <code>scripts/shadow_refresh.py</code> 를 돌리면 생긴다.</p>", None
+    byday = collections.defaultdict(collections.Counter)
+    bymodel = collections.defaultdict(collections.Counter)
+    ledger = collections.defaultdict(collections.Counter)
+    hosts, since, until = [], None, None
+    for f in files:
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        hosts.append(f"{d.get('host','?')}({d.get('since')}~{d.get('until')})")
+        since = min(since, d["since"]) if since else d["since"]
+        until = max(until, d["until"]) if until else d["until"]
+        for r in d.get("rows", []):
+            if r.get("kind") != "direct":
+                continue
+            byday[r["day"]][r["vendor"]] += r.get("usd") or 0
+            c = bymodel[f'{r["vendor"]} · {r["model"]}']
+            c["n"] += r.get("calls") or 0
+            c["usd"] += r.get("usd") or 0
+        for v, x in (d.get("ledger") or {}).items():
+            ledger[v]["n"] += x.get("calls") or 0
+            ledger[v]["usd"] += x.get("usd") or 0
+    days = sorted(byday)
+    dv = sorted({v for x in days for v in byday[x]}, key=lambda v: -sum(byday[x][v] for x in days))
+    vend = collections.defaultdict(collections.Counter)
+    for k, c in bymodel.items():
+        v = k.split(" · ")[0]
+        vend[v]["n"] += c["n"]; vend[v]["usd"] += c["usd"]
+    rows = []
+    for v, c in sorted(vend.items(), key=lambda kv: -kv[1]["usd"]):
+        lg = ledger.get(v, {}).get("usd", 0)
+        share = f'{100*c["usd"]/(c["usd"]+lg):.0f}%' if (c["usd"] + lg) else "-"
+        rows.append((v, f'{c["n"]:,.0f}', f'${c["usd"]:,.0f}', f'${lg:,.0f}', share))
+    top = [(k, f'{c["n"]:,.0f}', f'${c["usd"]:,.2f}') for k, c in sorted(bymodel.items(), key=lambda kv: -kv[1]["usd"])[:10]]
+    h = ('<h2>직접 대화(그림자) — fanout 대장에 안 잡히는 사용</h2>'
+         f'<div class="note">세션 기록(claude·codex)을 정가로 환산한 <b>추정</b>이다 · 구독 청구액이 아니다 · 위 fanout 수치와 <b>합치지 않는다</b> · 기록 기기: {esc(", ".join(hosts))}</div>'
+         + table(["벤더", "직접 대화 호출", "직접 대화 추정 $", "같은 기간 fanout 대장 $", "그림자 비중"], rows, right=range(1, 5))
+         + "<h3>일별 직접 대화 추정 비용</h3>" + stacked(days, byday, dv)
+         + "<h3>모델별 상위 10</h3>" + table(["벤더 · 모델", "호출", "추정 $"], top, right=[1, 2]))
+    tot = sum(sum(byday[x].values()) for x in days)
+    return h, tot
+
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", action="append")
@@ -164,10 +213,11 @@ def main():
     mt_ = [(k, f(c["n"]), f(c["err"]), d2(c["usd_rep"]), d2(c["usd_est"])) for k, c in top(bym, 15)]
     kt = [(k, f(c)) for k, c in kinds.most_common(12)]
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    shadow_html, _shadow_tot = shadow_section()
     page = f"""<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>fanout 사용량·비용</title><style>
 body{{font:15px/1.55 -apple-system,sans-serif;max-width:920px;margin:16px auto;padding:0 12px;color:#222}}
-h1{{font-size:20px}}h2{{font-size:16px;margin-top:26px}}table{{border-collapse:collapse;width:100%;margin:8px 0}}
+h1{{font-size:20px}}h2{{font-size:16px;margin-top:26px}}h3{{font-size:14px;margin:14px 0 4px}}table{{border-collapse:collapse;width:100%;margin:8px 0}}
 th,td{{border-bottom:1px solid #e5e5e5;padding:4px 8px;text-align:left}}td.r{{text-align:right;font-variant-numeric:tabular-nums}}
 .note{{background:#fff7e6;border-left:3px solid #d97706;padding:6px 10px;margin:8px 0;font-size:13px}}
 .leg span{{margin-right:14px;font-size:13px}}.sc{{overflow-x:auto}}th,td{{font-size:13px}}.leg i{{display:inline-block;width:10px;height:10px;margin-right:4px}}
@@ -180,6 +230,7 @@ th,td{{border-bottom:1px solid #e5e5e5;padding:4px 8px;text-align:left}}td.r{{te
 <h2>부른 쪽(caller)별 상위 15 — 호출 수 순</h2>{table(["caller","호출","실패","벤더보고 $","추정 $"], ct, right=range(1,5))}
 <h2>모델별 상위 15 — 호출 수 순</h2>{table(["벤더 · 모델","호출","실패","벤더보고 $","추정 $"], mt_, right=range(1,5))}
 <h2>실패 갈래(err_kind)</h2>{table(["갈래","건수"], kt, right=[1])}
+{shadow_html}
 <p style="font-size:13px;color:#555;overflow-wrap:anywhere">갱신: <code>python3 Code/d260817_multivendor_cli_wiring/scripts/build_stats_page.py</code> (대장 <code>~/.brain_runs/ledger.jsonl</code>) · 사다리 정본: Code/d260817_multivendor_cli_wiring/VENDOR_LADDER.md</p>
 </body></html>"""
     OUT.mkdir(parents=True, exist_ok=True)
@@ -196,7 +247,7 @@ app_preview: preview.png
 
 > ⚠️ 사용량이며 잔량이 아니다 · 보고값과 추정값은 별도(합치지 않음).
 
-다른 벤더 호출은 전부 `fanout` 하나를 지난다. 그 호출 대장에서 벤더·부른 쪽·모델별 호출 수와 비용, 일별 추이, 실패 갈래를 요약했다. 6시간마다 자동 갱신된다.
+다른 벤더 호출은 전부 `fanout` 하나를 지난다. 그 호출 대장에서 벤더·부른 쪽·모델별 호출 수와 비용, 일별 추이, 실패 갈래를 요약했다. 6시간마다 자동 갱신된다(직접 대화 구간은 하루 1회).
 
 - 도구 설명: [README](/doc?p=Code/d260817_multivendor_cli_wiring/README.md) · [사다리](/doc?p=Code/d260817_multivendor_cli_wiring/VENDOR_LADDER.md)
 - 수동 갱신(자동이 멈췄을 때만): `python3 Code/d260817_multivendor_cli_wiring/scripts/build_stats_page.py`
