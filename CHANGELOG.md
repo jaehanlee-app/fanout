@@ -13,6 +13,9 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-19 — QA r55: 막대 그림의 $ 눈금을 왼쪽에 고정 (페이지 스크립트만)
+- 오른쪽 끝에서 시작하면 $ 눈금이 화면 밖으로 밀리던 것을, 눈금은 스크롤 상자 밖에 고정하고 막대만 밀리게 했다. 옛 검증 기록의 호스트 이름은 「맥미니」로 바꿨다.
+
 ## 2026-12-18 (3) — 홈페이지 QA r54·디자인 권고 반영 (페이지 스크립트만)
 - 맨 위에 「fanout 대장 $ · 직접 대화(그림자) 추정 $ — 따로 셈」 한 줄(페이지·공간 소개·미리보기 그림 모두). 그림자 구간은 주황 3px 선·옅은 바탕으로 구분하고 실패 갈래 위로 올렸다.
 - 기기 이름은 「맥미니」로 표기하고 측정 파일 이름도 `macmini.json` 으로(사람 이름 조각 제거). 일별 막대는 최근 날짜가 먼저 보이게 자동으로 오른쪽 끝에 두고 「가로로 밀면 이전 날짜」 안내를 붙였다.
@@ -156,7 +159,7 @@ team-hobby 편지(사용자 지적 ×2): `🔴 codex · weekly: 남음 0%` 와 `
 ## 2026-11-08 · codex MCP 끄기 오버라이드가 mmi 에서 죽던 결함 — 확인·종결 (2.43.0 유지 — 계약 변경 없음)
 
 resource@mmi 통지(261107): `CODEX_DISABLE` 의 `mcp_servers.computer-use.enabled=false` 가 설정에 **없는** 서버를 transport 없는 빈 항목으로 만들어 `codex mcp list` 가 `invalid transport` 로 죽고, `codex_mcp_off_overrides` 가 거절해 mmi 의 codex 호출이 전부 막혔다. 수정은 이미 `vendors.py` 에 들어 있었다(11/7 18:32 수정 — 작성자·변경 이력은 이 항목 전에 CHANGELOG 에 없었다): `mcp_servers.*` 항목을 `CODEX_DISABLE_PLUGINS` 로 걷어내 `mcp list` 조회에는 플러그인 끄기만 쓰고, 서버는 **목록에 실제로 있는 것만** 이름으로 끈다(`vendors.py:497~547`). 이 항목은 그 사후 기록이다.
-- 검증(mmi · `<host>.local` · arm64 · codex 0.167.0-alpha.3.2): `--self-test` 통과(seats 8 · vendors 88 · fanout 407). 실물 codex 로 `codex_mcp_off_overrides` → 서버 3개(`codex_app`·`cua_repl`·`node_repl`)만 끔 · 존재하지 않는 `computer-use` 항목은 만들지 않음. 싼 호출 1건(`codex gpt-6.1-terra low`, caller `<주소>`) → 종료 0 · 응답 「OK」 · `summary.json` 생성 · 원장에 `host: <host>.local` 기록.
+- 검증(mmi · 맥미니 · arm64 · codex 0.167.0-alpha.3.2): `--self-test` 통과(seats 8 · vendors 88 · fanout 407). 실물 codex 로 `codex_mcp_off_overrides` → 서버 3개(`codex_app`·`cua_repl`·`node_repl`)만 끔 · 존재하지 않는 `computer-use` 항목은 만들지 않음. 싼 호출 1건(`codex gpt-6.1-terra low`, caller `<주소>`) → 종료 0 · 응답 「OK」 · `summary.json` 생성 · 원장에 `host: 맥미니` 기록.
 - ⚠️ 같은 호출에서 codex 주간 한도가 **소진(남음 0%, 리셋 2026-11-11 12:55 KST)** 으로 표시됐다 — 호출은 통과했으나 이후 codex 시험은 리셋 뒤로 미룬다.
 - 미검증: 수정 전후 diff 자체는 이력이 없어 대조하지 못했다(위는 현재 코드의 동작 검증).
 

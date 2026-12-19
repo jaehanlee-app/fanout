@@ -46,15 +46,17 @@ def table(head, rows, right=()):
 
 
 def stacked(days, series, vendors, w=640, h=260):
+    """일별 누적 막대. $ 눈금은 스크롤 상자 밖 왼쪽에 고정하고, 막대만 가로로 민다(QA r55)."""
     mx = max([sum(series[d].get(v, 0) for v in vendors) for d in days] + [1e-9])
-    ml, mb, mt = 56, 36, 10
-    pw, ph = w - ml - 10, h - mb - mt
+    aw, mb, mt = 56, 36, 10
+    pw, ph = w - aw - 10, h - mb - mt
     bw = pw / max(len(days), 1)
-    out = [f'<div class="sc chart"><svg viewBox="0 0 {w} {h}" style="min-width:{w}px" width="100%" role="img" aria-label="일별 추정 비용 누적 막대">']
+    axis = [f'<svg width="{aw}" height="{h}" viewBox="0 0 {aw} {h}" style="flex:none" role="img" aria-label="비용 눈금">']
+    plot = [f'<svg viewBox="0 0 {pw+10} {h}" preserveAspectRatio="none" style="width:100%;min-width:{pw+10}px;height:{h}px;display:block" role="img" aria-label="일별 추정 비용 누적 막대">']
     for i in range(5):
         y = mt + ph - ph * i / 4
-        out.append(f'<line x1="{ml}" x2="{w-10}" y1="{y:.1f}" y2="{y:.1f}" stroke="#ddd"/>'
-                   f'<text x="{ml-6}" y="{y+4:.1f}" font-size="13" text-anchor="end" fill="#555">${mx*i/4:,.0f}</text>')
+        plot.append(f'<line x1="0" x2="{pw+10}" y1="{y:.1f}" y2="{y:.1f}" stroke="#ddd"/>')
+        axis.append(f'<text x="{aw-6}" y="{y+4:.1f}" font-size="13" text-anchor="end" fill="#555">${mx*i/4:,.0f}</text>')
     for k, d in enumerate(days):
         y0 = mt + ph
         for v in vendors:
@@ -63,13 +65,15 @@ def stacked(days, series, vendors, w=640, h=260):
                 continue
             hh = ph * val / mx
             y0 -= hh
-            out.append(f'<rect x="{ml+k*bw+1:.1f}" y="{y0:.1f}" width="{max(bw-2,1):.1f}" height="{hh:.1f}" fill="{COLORS.get(v,"#999")}">'
-                       f'<title>{d} {v} ${val:,.2f}</title></rect>')
+            plot.append(f'<rect x="{k*bw+1:.1f}" y="{y0:.1f}" width="{max(bw-2,1):.1f}" height="{hh:.1f}" fill="{COLORS.get(v,"#999")}">'
+                        f'<title>{d} {v} ${val:,.2f}</title></rect>')
         if k % max(len(days) // 8, 1) == 0:
-            out.append(f'<text x="{ml+k*bw+bw/2:.1f}" y="{h-14}" font-size="13" text-anchor="middle" fill="#555">{d[5:]}</text>')
-    out.append("</svg></div>")
+            plot.append(f'<text x="{k*bw+bw/2:.1f}" y="{h-14}" font-size="13" text-anchor="middle" fill="#555">{d[5:]}</text>')
+    axis.append("</svg>")
+    plot.append("</svg>")
     leg = " ".join(f'<span><i style="background:{COLORS.get(v,"#999")}"></i>{v}</span>' for v in vendors)
-    return "".join(out) + f'<div class="leg">{leg}</div><p class="hint">← 가로로 밀면 이전 날짜 (최근 날짜가 먼저 보인다)</p>'
+    return ('<div style="display:flex">' + "".join(axis) + '<div class="sc chart" style="flex:1;min-width:0">' + "".join(plot) + '</div></div>'
+            + f'<div class="leg">{leg}</div><p class="hint">← 가로로 밀면 이전 날짜 (최근 날짜가 먼저 보인다) · $ 눈금은 왼쪽에 고정</p>')
 
 
 def preview(days, daily, dcalls, vendors, out_path, sh=None):
