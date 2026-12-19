@@ -847,7 +847,11 @@ def build_command(vendor, prompt, model=None, effort=None, cwd=None, no_tools=Fa
             #    "MCP tool call requires approval, but approval policy is never"
             #    --approve-for-me 는 **샌드박스 안에서 자동 검토**한다.
             #    ⚠️ --dangerously-bypass-approvals-and-sandbox 는 쓰지 않는다.
-            cmd.append("--approve-for-me")
+            # 🔴 261219 — codex 0.177.4 에서 `--approve-for-me` 는 `--sandbox` 와 **같이 못 간다**(clap 충돌:
+            #    "the argument '--approve-for-me' cannot be used with '--sandbox <SANDBOX_MODE>'", travel-assistant
+            #    호텔 가격 수집 25곳이 즉시 실패). write-mode 가 `--sandbox` 를 항상 붙이므로 같은 뜻의 **설정 키**로 바꾼다:
+            #    승인은 요청 시, 검토자는 자동 검토(`approvals_reviewer=auto_review`). 샌드박스는 그대로 쓴다.
+            cmd += ["-c", 'approval_policy="on-request"', "-c", 'approvals_reviewer="auto_review"']
         if web:
             # 🔴 **260828 정정.** 260821 에는 거절했다 — 그때는 `--search` 가
             # `unexpected argument` 였고 브라우저 플러그인으로 새다 실패했다.
@@ -1287,8 +1291,10 @@ def _self_test() -> None:
     assert cm.index("--mcp-config") < cm.index("--output-format"), \
         "--mcp-config 는 가변 인자다 — 뒤를 플래그로 끊어야 한다"
     assert cm[-1] == "q", "프롬프트가 가변 인자에 삼켜졌다"
-    assert "--approve-for-me" in build_command("codex", "q", mcp="canary"), \
-        "codex 는 승인 정책이 MCP 호출을 거부한다"
+    _cx = build_command("codex", "q", mcp="canary", sandbox=True)
+    assert 'approvals_reviewer="auto_review"' in _cx and 'approval_policy="on-request"' in _cx, \
+        "codex 는 승인 정책이 MCP 호출을 거부한다 — 자동 검토 설정이 있어야 한다"
+    assert "--approve-for-me" not in _cx, "0.177.4: --approve-for-me 는 --sandbox 와 충돌한다(261219)"
     gk = build_command("grok", "q", mcp="canary")
     assert gk.index("--trust") < gk.index("-p"), "grok --trust 는 -p 앞에 와야 한다 (없으면 조용히 안 붙는다)"
     # ⚠️ 260827 — `--mcp-env` 가 **codex 에만 조용히 무시되던** 결함의 회귀 방지.

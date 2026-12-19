@@ -296,7 +296,8 @@ def _self_test() -> int:
     n = 0
     rows = load_tier("B4"); n += 1
     assert [r["rank"] for r in rows] == sorted(r["rank"] for r in rows) and rows, rows
-    known = {"codex": {"gpt-6.1-sol": {"efforts": ["low", "medium", "high", "xhigh", "max"]}},
+    known = {"codex": {"gpt-6.1-sol": {"efforts": ["low", "medium", "high", "xhigh", "max"]},
+                       "gpt-6.2-sol": {"efforts": ["low", "medium", "high", "xhigh", "max"]}},
              "mimo": {"mimo-v2.6-pro": {"efforts": []}},
              "claude": {"claude-haiku-5-5": {"efforts": ["low", "medium", "high", "xhigh", "max"]}},
              "agy": {"gemini-3.7-flash": {"efforts": ["low", "medium", "high"]}},

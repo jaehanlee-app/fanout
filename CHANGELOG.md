@@ -13,6 +13,12 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-19 (2) — 2.46.4 · codex `--browser`/MCP 호출이 `--sandbox` 충돌로 즉시 실패하던 것
+- 증상(travel-assistant 신고, 호텔 가격 수집 25곳 막힘): `error: the argument '--approve-for-me' cannot be used with '--sandbox <SANDBOX_MODE>'` — codex CLI 0.177.4 에서 둘이 같이 못 간다. write-mode 가 `--sandbox` 를 항상 붙이므로 MCP(`--browser`·`--mcp`) codex 호출이 전부 죽었다.
+- 고침: `--approve-for-me` 대신 같은 뜻의 설정 키 `-c approval_policy="on-request" -c approvals_reviewer="auto_review"`(바이너리의 키 이름으로 확인). 샌드박스는 그대로.
+- 시험: 실호출(`codex gpt-6.2-sol --write-mode project --browser`, example.com 열기) 통과 — 첫 시도는 429(속도 제한), 재시도에서 14자 응답. 자체 시험 vendors 89 · fanout 455 · seats 14(vendors 단언 하나를 새 설정 키 기준으로 바꿨다).
+- 겸사: `seats` 자체 시험이 사다리 r22(`sol 6.2|xhigh` 칸)를 못 풀어 실패 중이어서 시험의 모델 표에 `gpt-6.2-sol` 을 넣었다(코드 아님).
+
 ## 2026-12-19 — QA r55: 막대 그림의 $ 눈금을 왼쪽에 고정 (페이지 스크립트만)
 - 오른쪽 끝에서 시작하면 $ 눈금이 화면 밖으로 밀리던 것을, 눈금은 스크롤 상자 밖에 고정하고 막대만 밀리게 했다. 옛 검증 기록의 호스트 이름은 「맥미니」로 바꿨다.
 
