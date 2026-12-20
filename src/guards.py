@@ -244,6 +244,37 @@ def sandbox_codex_hint(results) -> str | None:
     return None
 
 
+def load_routes() -> list:
+    """config/routes.json 의 기능별 첫 후보(없거나 깨지면 빈 목록)."""
+    try:
+        import json
+        d = json.loads((pathlib.Path(__file__).resolve().parents[1] / "config" / "routes.json").read_text(encoding="utf-8"))
+        return [r for r in d.get("routes", []) if r.get("pattern") and r.get("vendor") and r.get("model")]
+    except Exception:
+        return []
+
+
+def match_route(task: str):
+    for r in load_routes():
+        if re.search(r["pattern"], task or ""):
+            return r
+    return None
+
+
+def route_cmd(r: dict, caller: str | None, fanout_path: str) -> str:
+    c = [f"python3 {fanout_path} --vendor {r['vendor']} --model {r['model']}"]
+    if r.get("effort"):
+        c.append(f"--effort {r['effort']}")
+    c.append(f"--stage {r['stage']} --write-mode {r['mode']}")
+    if r.get("web"):
+        c.append("--web --deadline 900")
+    if r["stage"] == "write":
+        c.append("--expect-file out.md")
+    c.append(f'--no-ladder "기능 칸: {r["label"]}"')
+    c.append(f"--caller {caller or '<내 주소>'} --prompt-file prompt.md")
+    return " ".join(c)
+
+
 def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py", ticket: str | None = None) -> str:
     """할 일 한 줄 → 복붙할 명령 + 왜 그렇게 골랐는지 한 줄씩(실행 안 함). 규칙 문서를 읽지 않아도 되게 한다."""
     t = task or ""
@@ -257,6 +288,13 @@ def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py
     if writes:
         stage = "write"
     mode = "isolated" if writes else "readonly"
+    _rt = match_route(t)
+    if _rt:
+        return ("복붙할 명령(실행 안 함):\n  " + route_cmd(_rt, caller, fanout_path).replace(" --", " \\\n    --") + "\n\n"
+                f"  · 기능 칸 「{_rt['label']}」 — {_rt['vendor']} {_rt['model']}. 상태: {_rt['status']}.\n"
+                f"  · {_rt.get('note') or ''}\n"
+                "  · 사다리 칸이 아니라 기능으로 고른 칸이라 `--no-ladder` 를 붙였다. 일의 난이도가 크면 `--tier B?` 로 따로 부른다.\n"
+                "  · 분량 — prompt.md 가 2만자를 넘으면 나눠 부른다.")
     cmd = [f"python3 {fanout_path} --tier {tier} --stage {stage} --write-mode {mode}"]
     if writes:
         cmd.append("--expect-file out.md")
@@ -529,6 +567,7 @@ def _self_test() -> int:
     assert len(real) >= 5, "README 표를 못 읽었다"; n += 1
     assert stage_check("write", ["a"]) is None and stage_check("critic", ["a"]) and stage_check("bad") and stage_check(None, ["a"]) is None; n += 1
     pl = plan("논문 5편을 조사해서 비교하라", "proj:x")
+    assert "--vendor agy" in plan("웹 시제품을 만들어 브라우저로 확인", "proj:x") and "--vendor grok" in plan("X 원문 최신 반응 발견", "proj:x"); n += 1
     assert "--tier B2" in pl and "--stage research" in pl and "--write-mode readonly" in pl and "--caller proj:x" in pl; n += 1
     pl = plan("결과를 report.md 로 저장하라", None)
     assert "--stage write" in pl and "--write-mode isolated" in pl and "--expect-file" in pl and "<내 주소>" in pl; n += 1

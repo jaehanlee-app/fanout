@@ -13,7 +13,9 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
-## 2026-12-20 (13) — 2.50.3 · 빈약한 PATH 의 직원 셸에서 「실행 파일 없음: claude」 — 알려진 폴더를 더 찾고 자식 PATH 에 덧붙인다
+## 2026-12-20 (14) — 2.51.0 · 네 벤더가 모두 쓰이게 1단계: `config/routes.json` 「기능으로 고르는 칸」 5개(웹 UI→agy · X 최신 반응→grok · 표·수식 편집→claude · 막힌 오류 진단→agy · 병합용 작은 패치→claude) — `--plan` 이 권하고 `LADDER_BY_TASK.md` 에 실린다. 사다리(desk_tiers)는 건드리지 않았다(감사팀 몫) · 후보 칸은 다음 relevel 에서 비교 · 세 벤더 실호출 통과
+
+## 2026-12-20 (13) — 2.50.3 · 빈약한 PATH 의 직원 셸(agy 상주)에서 「실행 파일 없음: claude」 — 벤더 CLI 를 못 찾으면 알려진 폴더(/opt/homebrew/bin·/usr/local/bin·~/.local/bin·~/.npm-global/bin·~/.grok/bin)를 더 찾고, 자식 프로세스 PATH 에도 덧붙인다(claude 는 `env node` 로 돈다). PATH=/usr/bin:/bin 에서 claude·mimo 실호출 통과
 
 ## 2026-12-20 (12) — 2.50.2 · grok 해지 되돌림: 구독은 살아 있다(첫 화면 광고 배너 오독). `guards.cancelled_vendors` 를 비웠다 · README 표·`LADDER_BY_TASK.md` 의 grok 문구 정정
 
