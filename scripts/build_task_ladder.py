@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """「이 일이면 이 칸」 한 장(LADDER_BY_TASK.md) 생성 — 사다리 원자료(`desk_tiers.tsv`)를 직원이 읽을 수 있게 번역한다.
 손으로 고치지 않는다(다음 생성에 덮인다). 원본이 바뀌면 `python3 scripts/build_task_ladder.py` 로 다시 만든다.
-구독이 해지된 벤더(`limits.json guards.cancelled_vendors`)의 칸은 뺀다."""
+쓰지 않기로 한 벤더(`limits.json guards.cancelled_vendors`)의 칸은 뺀다."""
 import csv, json, pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TSV = ROOT.parent / "d260810_multivendor_audit_harness/generated/desk_tiers.tsv"

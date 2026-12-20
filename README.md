@@ -75,7 +75,7 @@ python3 src/fanout.py --caller "<내 주소>" --tier B1 --stage research -p "바
 
 - B1 단순 작업(번역·분류), B2 조사·자료 읽기, B3 보통 판단·내용 모으기
 - B4 꼼꼼한 검증·비판, B5 어려운 문제, B6 아주 어려운 문제(사용자가 최상위를 요청했을 때만)
-- 칸을 잘 모르겠으면 B3부터 쓴다. grok은 구독이 끝나 쓸 수 없다.
+- 칸을 잘 모르겠으면 B3부터 쓴다.
 
 ## 부르기 전에 확인할 것
 
@@ -98,7 +98,7 @@ python3 src/fanout.py --caller "<내 주소>" --tier B1 --stage research -p "바
 
 | 증상 | 할 일 | 하지 말 것 |
 |---|---|---|
-| grok은 구독이 끝났다. 쓰지 않는다. (`docker.sock … endpoint is a symlink … Refusing to start` · `stopReason: cancelled` · “이제 …하겠습니다”만 하고 끝) | 사다리의 다른 칸을 쓴다. | 같은 조건으로 다시 부르기 |
+| grok `docker.sock … endpoint is a symlink … Refusing to start` · `stopReason: cancelled` | 사다리의 다른 칸을 쓴다(이 기기에서 grok 읽기 전용이 시작을 거부하는 경우). | 같은 조건으로 다시 부르기 |
 | agy의 🛡 agy: 대신 `⚠️ agy: 커널 샌드박스를 못 세웠다` | macOS 기기에서 읽기 전용만 쓴다(isolated는 거절된다). | 다른 옵션으로 쓰기를 강제로 시키기 |
 | 로그 0바이트 · 결과 폴더 없음 | `&`로 뒤에서 돌리지 말고 앞에서 다시 불러 화면의 오류를 읽는다. `--rank`는 1~5 중 하나인지 본다. | 종료 번호가 0인 것만 보고 성공으로 여기기 |
 | codex에 --browser/--mcp를 주면 `본문 없음 · error: the argument '--approve-for-me' cannot be used with '--sandbox'` | 위 안내대로 판을 확인한다. | 옵션을 빼거나 `--dangerously-bypass-…`로 바꾸기 |

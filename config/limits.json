@@ -115,9 +115,7 @@
   "guards": {
     "ladder_enforce_from": "2026-12-22",
     "_근거": "261220 사용자 지시(<주소> 전달) — 사다리 자리 없는 호출을 거부한다. 시행 전 이틀은 경고(최근 7일 호출의 16%가 자리 없이 불렸다: tokendesk·travel-assistant·commoditydesk 등). 늦추려면 이 날짜만 고친다.",
-    "cancelled_vendors": {
-      "grok": "구독 해지됨(261220 grok.com 에서 구독 없음 확인) — 부르지 않는다"
-    },
+    "cancelled_vendors": {},
     "plan_required_from": null,
     "_plan_근거": "team-infra 261220(사용자 정정): 통과표 의무는 철회 — 기본 꺼짐(null). 실패 재호출 확인은 fix_required_from, 사다리 자리는 ladder_enforce_from(12/22)",
     "fix_required_from": "2026-12-29"
