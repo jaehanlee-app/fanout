@@ -2249,6 +2249,9 @@ def _self_test() -> None:
     os.environ["BRAIN_LEDGER"] = str(pathlib.Path(tempfile.mkdtemp()) / "selftest.jsonl")
     _prev_rm = os.environ.get("FANOUT_REJECT_MEMORY")        # 🆕 261206 — 거절 기억도 격리(가짜 실패가 진짜 기억을 더럽히지 않게)
     os.environ["FANOUT_REJECT_MEMORY"] = str(pathlib.Path(tempfile.mkdtemp()) / "reject_selftest.json")
+    _prev_gs = (os.environ.get("FANOUT_SELFTEST"), os.environ.get("BRAIN_RUNS_DIR"))      # 🆕 261220 — 통과표·거부 기록도 격리, 통과표 검사는 건너뜀
+    os.environ["FANOUT_SELFTEST"] = "1"
+    os.environ["BRAIN_RUNS_DIR"] = tempfile.mkdtemp()
     from unittest import mock
     try:
         with mock.patch.dict(vendors._CODEX_MCP_CACHE, {vendors.binary("codex"): []}):
@@ -2258,6 +2261,11 @@ def _self_test() -> None:
             os.environ.pop("BRAIN_LEDGER", None)
         else:
             os.environ["BRAIN_LEDGER"] = prev
+        for _k, _v in zip(("FANOUT_SELFTEST", "BRAIN_RUNS_DIR"), _prev_gs):
+            if _v is None:
+                os.environ.pop(_k, None)
+            else:
+                os.environ[_k] = _v
         if _prev_rm is None:
             os.environ.pop("FANOUT_REJECT_MEMORY", None)
         else:
@@ -3851,6 +3859,10 @@ def main() -> int:
                    help="할 일을 넣으면 등급·단계·모드·분량을 골라 **복붙할 명령을 출력**한다(실행 안 함) — 표를 읽지 말고 이것만 쓴다")
     p.add_argument("--verbose", action="store_true",
                    help="늘 같은 안내(첫 시도 줄·codex 페이스·비밀 환경변수 차단·최악 소요 등)까지 전부 보인다. 기본은 접는다")
+    p.add_argument("--plan-ticket", metavar="해시", default=None, help="`--plan` 이 낸 통과표(24시간 유효). 없으면 12/22부터 거부")
+    p.add_argument("--plan-file", metavar="파일", default=None, help="통과표 해시가 든 파일 — 자동 스크립트용(`--plan-fixed` 로 받은 해시를 한 번 적어 둔다)")
+    p.add_argument("--plan-fixed", action="store_true", help="`--plan` 과 함께: 만료 없는 통과표를 낸다(자동 스크립트가 한 번 받아 `--plan-file` 에 고정)")
+    p.add_argument("--ack-fix", metavar="사례번호", default=None, help="오늘 같은 증상으로 실패했을 때, 그 사례의 대응을 따랐다는 표시(예: 3 또는 3,5)")
     p.add_argument("--no-ladder", metavar="사유", default=None,
                    help="🔒 261220 — 사다리 자리(--level/--rank/--tier) 없이 부르는 사유 한 줄. **이게 없으면 시행일(2026-12-22) 뒤 거부한다**(그 전엔 경고).")
     p.add_argument("--confirm-long", action="store_true",
@@ -3902,7 +3914,13 @@ def main() -> int:
     _PARSED = True
     if args.plan is not None:
         import guards as _gp
-        print(_gp.plan(args.plan, args.caller, "Code/d260817_multivendor_cli_wiring/src/fanout.py"))
+        _t = _gp.plan(args.plan, args.caller, "Code/d260817_multivendor_cli_wiring/src/fanout.py")
+        _tier = _t.split("--tier ")[1].split()[0]
+        _stg = _t.split("--stage ")[1].split()[0]
+        _h = _gp.issue_ticket(args.caller, args.plan, _tier, _stg, fixed=args.plan_fixed)
+        print(_gp.plan(args.plan, args.caller, "Code/d260817_multivendor_cli_wiring/src/fanout.py", ticket=_h))
+        if args.plan_fixed:
+            print(f"\n  · 고정 통과표 {_h} — 스크립트에 `--plan-file <파일>` 로 박는다(파일에 이 해시 한 줄).")
         return 0
     _OUT_DIR = None if args.quota or args.self_test else args.out
     _unset = object()
@@ -4021,9 +4039,21 @@ def main() -> int:
         print(f"  ⚠️ {warning}")
     # 🔒 261220 「문서를 읽어라」 대신 도구가 규칙을 지킨다 — guards.py (사용자 지시 · team-infra)
     import guards as _g
+    def _gerr(kind, msg):
+        _g.log_reject(kind, getattr(args, "caller", None))
+        p.error(msg)
     _e = _g.stage_check(args.stage, args.expect_file, mode)
     if _e:
-        p.error(_e)
+        _gerr("stage", _e)
+    if not args.smoke:
+        _ps, _pm = _g.plan_gate(args)
+        if _ps == "reject":
+            _gerr("plan", _pm)
+        elif _ps == "warn":
+            print(f"  ⚠️ {_pm}")
+        _fs, _fm = _g.fix_gate(args.caller, [int(x) for x in (args.ack_fix or "").replace(" ", "").split(",") if x.isdigit()])
+        if _fs == "reject":
+            _gerr("fix", _fm)
     _gs, _gm = _g.ladder_gate(args)
     if _gs == "reject":
         _g.log_reject("ladder", getattr(args, "caller", None))
@@ -4032,7 +4062,7 @@ def main() -> int:
         print(f"  ⚠️ {_gm}")
     _e = _g.write_conflict(prompt, mode, args.expect_file)
     if _e:
-        p.error(_e)
+        _gerr("write_conflict", _e)
     _qrows = {}
     if not os.environ.get("BRAIN_NO_QUOTA"):
         try:
@@ -4043,7 +4073,7 @@ def main() -> int:
             _qrows = {}
     _ls, _lm, _ql = _g.long_call(prompt, args.effort, _qrows, args.confirm_long)
     if _ls == "reject":
-        p.error(_lm)
+        _gerr("long_call", _lm)
     elif _ls == "warn":
         print(f"  ⚠️ {_lm}" + (f" · 5시간·주간 창 잔량: {', '.join(_ql)}" if _ql else ""))
     _kinds = {}
@@ -4362,6 +4392,11 @@ def main() -> int:
         import guards as _g2
         for _ln in _g2.failure_help(results):
             print(_ln)
+        for _r in results:
+            if _r.get("error"):
+                _ids = _g2.record_failure(args.caller, _r.get("vendor"), str(_r["error"]))
+                if _ids:
+                    print(f"  🧭 사례 {','.join(map(str, _ids))} — 12/22부터 오늘 같은 증상으로 다시 부르려면 대응을 따른 뒤 `--ack-fix {','.join(map(str, _ids))}` 를 붙여라.")
     except Exception:
         pass
     report(results, budget, skipped, args.out)

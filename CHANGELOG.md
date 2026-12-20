@@ -13,6 +13,12 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-20 (7) — 2.49.0 · 읽기에 기대지 않고 강제한다 (team-infra `261220_team-infra-to-wiring_force-plan`)
+- ① `--plan "할 일"` 이 통과표(`--plan-ticket <해시>`, 24시간, 호출자 주소 일치)를 낸다. 표 없는 호출은 **2026-12-22 부터 거부**(그 전 경고) — `limits.json guards.plan_required_from`. 자동 스크립트는 `--plan --plan-fixed` 로 만료 없는 표를 한 번 받아 `--plan-file` 에 고정. `--smoke` 는 면제.
+- ② 실패하면 표의 사례 번호를 출력하고(일시적 증상 429·타임아웃 등은 제외), 같은 날 같은 호출자가 다시 부르면 `--ack-fix <번호>` 없이는 거부(같은 날짜부터).
+- ③ `scripts/known_failures.py` — 최근 7일 실패·시작 단계 거부 수와 호출자 상위 5. 모든 도구 거부가 `~/.brain_runs/guard_rejects.jsonl` 에 남는다. 자체 시험은 통과표·거부 기록을 임시 폴더로 격리한다.
+- 시험: guards 40 · fanout 457 · vendors 91.
+
 ## 2026-12-20 (6) — 2.48.0 · 읽을 필요가 없게: 맨 위 한 화면 · `--plan` · 조용한 출력 (team-infra `261220_team-infra-to-wiring_short-docs`, 사용자 원문 「직원들이 안 읽고 대충 한다」)
 - README·QUICKSTART 맨 위 = 한 화면(10줄): `--plan` 한 줄 + 「이것만」 3줄. 나머지는 전부 「📚 부록」 아래로.
 - `fanout --plan "<할 일>"`: 등급·단계·모드·분량을 골라 **복붙할 명령을 출력**(실행 안 함). 거친 열쇠말 번역(애매하면 B3) — 칸·순서는 도구가 사다리표에서 고른다.

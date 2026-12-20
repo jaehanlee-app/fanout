@@ -212,7 +212,7 @@ _STAGES = [("critic", r"비판|반박|감사|검토|적대|오류"), ("defense",
            ("write", r"쓰|작성|집필|저장|만들|초안|보고서|리포트"), ("research", r"조사|수집|찾|정독|대조|비교|검색")]
 
 
-def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py") -> str:
+def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py", ticket: str | None = None) -> str:
     """할 일 한 줄 → 복붙할 명령 + 왜 그렇게 골랐는지 한 줄씩(실행 안 함). 규칙 문서를 읽지 않아도 되게 한다."""
     t = task or ""
     tier, kind = "B3", "판단·집필(기본)"
@@ -229,10 +229,13 @@ def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py
     if writes:
         cmd.append("--expect-file out.md")
     cmd.append(f"--caller {caller or '<내 주소>'} --prompt-file prompt.md")
+    if ticket:
+        cmd.append(f"--plan-ticket {ticket}")
     why = [f"등급 {tier} — 할 일을 「{kind}」 로 읽었다(애매하면 B3). 칸·순서는 도구가 사다리표에서 고른다 — 표를 읽을 필요 없다.",
            f"단계 {stage} — 대장에 남는다. 조사·비판·변호에 집필을 얹지 말고 집필은 따로 부른다.",
            f"모드 {mode} — " + ("파일을 쓰므로 격리 폴더에 쓰고 `--expect-file` 로 확인한다(결과는 `<out>/files/<벤더>/`)." if writes else "읽기만 하므로 readonly(파일을 만들라고 시키지 마라)."),
-           "분량 — prompt.md 가 2만자를 넘으면 나눠 부른다(넘기면 도구가 경고한다)."]
+           "분량 — prompt.md 가 2만자를 넘으면 나눠 부른다(넘기면 도구가 경고한다).",
+           "통과표 — `--plan-ticket` 이 있어야 부를 수 있다(24시간 유효 · 호출자 주소가 같아야 한다)."]
     return "복붙할 명령(실행 안 함):\n  " + " \\\n    ".join(cmd) + "\n\n" + "\n".join("  · " + w for w in why)
 
 
@@ -276,6 +279,151 @@ class QuietOut:
 
     def __getattr__(self, k):
         return getattr(self._in, k)
+
+
+# 9 ───────────────────────────────────────────────────────────────────────────
+# 261220 team-infra — 「읽기에 기대지 말고 강제」: ① --plan 통과표 ② 실패 사례 확인 플래그 ③ 알려진 실패 측정
+DEFAULT_PLAN_FROM = "2026-12-22"
+TICKET_TTL = 24 * 3600
+_TRANSIENT = re.compile(r"429|rate ?limit|timeout|타임아웃|overload|503|502|속도 제한", re.I)   # 잠깐 뒤 다시 하면 되는 증상 — 확인 플래그를 요구하지 않는다
+
+
+def _brain_runs() -> pathlib.Path:
+    import os
+    return pathlib.Path(os.environ.get("BRAIN_RUNS_DIR") or (pathlib.Path.home() / ".brain_runs"))
+
+
+def issue_ticket(caller, task, tier, stage, fixed=False, base=None) -> str:
+    import hashlib, time
+    base = base or _brain_runs()
+    now = time.time()
+    h = hashlib.sha1(f"{caller}|{task}|{tier}|{stage}|{now}".encode("utf-8")).hexdigest()[:8]
+    d = base / "plan_tickets"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{h}.json").write_text(json.dumps({"hash": h, "caller": caller, "task": task, "tier": tier, "stage": stage,
+                                             "issued": now, "expires": None if fixed else now + TICKET_TTL}, ensure_ascii=False), encoding="utf-8")
+    return h
+
+
+def check_ticket(h, caller, base=None, now=None):
+    """(통과, 사유)."""
+    import time
+    base = base or _brain_runs()
+    h = (h or "").strip()[:8]
+    f = base / "plan_tickets" / f"{h}.json"
+    if not h or not f.exists():
+        return False, "통과표가 없거나 틀리다"
+    try:
+        t = json.loads(f.read_text(encoding="utf-8"))
+    except Exception:
+        return False, "통과표를 읽지 못했다"
+    if t.get("expires") is not None and (now or time.time()) > t["expires"]:
+        return False, "통과표가 24시간이 지났다"
+    if t.get("caller") and caller and t["caller"] != caller:
+        return False, f"통과표는 {t['caller']} 것이다"
+    return True, None
+
+
+def plan_gate(args, today=None, limits=None, base=None):
+    """(상태, 메시지). 상태: ok|warn|reject. 통과표 = --plan-ticket 해시 또는 --plan-file(해시가 든 파일)."""
+    import os
+    if os.environ.get("FANOUT_SELFTEST") == "1" and base is None:
+        return "ok", None
+    lim = _limits() if limits is None else limits
+    h = getattr(args, "plan_ticket", None)
+    pf = getattr(args, "plan_file", None)
+    if not h and pf:
+        try:
+            h = pathlib.Path(pf).read_text(encoding="utf-8").strip().split()[0]
+        except Exception:
+            h = None
+    ok, why = check_ticket(h, getattr(args, "caller", None), base)
+    if ok:
+        return "ok", None
+    start = datetime.date.fromisoformat(lim.get("plan_required_from") or DEFAULT_PLAN_FROM)
+    today = today or datetime.date.today()
+    how = '먼저 `fanout --plan "할 일 한 줄" --caller <내 주소>` 를 돌려 나온 `--plan-ticket <해시>` 를 붙여라(자동 스크립트는 `--plan-fixed` 로 한 번 받아 `--plan-file` 에 고정).'
+    if today >= start:
+        return "reject", f"{why} — {how}"
+    return "warn", f"{why} — {(start - today).days}일 뒤({start.isoformat()})부터 거부한다. {how}"
+
+
+def _fail_path(base=None):
+    return (base or _brain_runs()) / "fail_pending.json"
+
+
+def record_failure(caller, vendor, error_text, table=None, base=None, today=None) -> list:
+    """실패 증상이 표의 사례와 맞으면 (그날·호출자) 확인 대기로 적고, 사례 번호를 돌려준다(일시적 증상은 제외)."""
+    table = load_trouble_table() if table is None else table
+    ids = []
+    for i, r in enumerate(table, 1):
+        if r["keys"] and any(k in (error_text or "") for k in r["keys"]) and not _TRANSIENT.search(r["symptom"] + " " + (error_text or "")[:200]):
+            ids.append(i)
+    if not ids or not caller:
+        return ids
+    path = _fail_path(base)
+    day = (today or datetime.date.today()).isoformat()
+    try:
+        d = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except Exception:
+        d = {}
+    d = {k: v for k, v in d.items() if k.startswith(day)}
+    d[f"{day}|{caller}"] = sorted(set(d.get(f"{day}|{caller}", [])) | set(ids))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    return ids
+
+
+def fix_gate(caller, acked, today=None, limits=None, base=None, table=None):
+    """같은 날 같은 호출자가 알려진 증상으로 실패한 뒤 다시 부르면 `--ack-fix 번호` 를 요구한다. (상태, 메시지)."""
+    import os
+    if os.environ.get("FANOUT_SELFTEST") == "1" and base is None:
+        return "ok", None
+    lim = _limits() if limits is None else limits
+    today = today or datetime.date.today()
+    if today < datetime.date.fromisoformat(lim.get("plan_required_from") or DEFAULT_PLAN_FROM):
+        return "ok", None
+    path = _fail_path(base)
+    try:
+        d = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    except Exception:
+        return "ok", None
+    pend = set(d.get(f"{today.isoformat()}|{caller}", []))
+    left = sorted(pend - set(acked or []))
+    if not left:
+        return "ok", None
+    table = load_trouble_table() if table is None else table
+    lines = [f"사례 {i}: {table[i-1]['cause'][:80]} → ✅ {table[i-1]['todo'][:100]} · 🔴 {table[i-1]['dont'][:60]}" for i in left if 0 < i <= len(table)]
+    return "reject", ("오늘 같은 증상으로 이미 실패했다 — 대응을 따랐다는 표시 `--ack-fix " + ",".join(map(str, left)) + "` 없이는 다시 부르지 않는다.\n  " + "\n  ".join(lines))
+
+
+def known_failures(ledger_path, since: str, table=None):
+    """대장에서 실패 호출 수(원문 증상은 대장에 없다 — err_kind 로 센다) + 호출자별 상위 5. 시작 단계 거부는 guard_rejects.jsonl."""
+    import collections
+    byc, byk, tot = collections.Counter(), collections.Counter(), 0
+    with open(ledger_path, "rb") as f:
+        f.seek(0, 2); f.seek(max(0, f.tell() - 200_000_000)); f.readline()
+        for l in f:
+            try:
+                r = json.loads(l)
+            except Exception:
+                continue
+            if r["ts"][:10] < since:
+                continue
+            tot += 1
+            if r.get("error"):
+                byc[r.get("caller") or "(없음)"] += 1; byk[r.get("err_kind")] += 1
+    rj = collections.Counter()
+    rp = _brain_runs() / "guard_rejects.jsonl"
+    if rp.exists():
+        for l in rp.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(l)
+            except Exception:
+                continue
+            if r["ts"][:10] >= since:
+                rj[r.get("caller") or "(없음)"] += 1
+    return {"calls": tot, "failed": sum(byc.values()), "by_kind": dict(byk), "top_failed": byc.most_common(5), "start_rejects": sum(rj.values()), "top_rejects": rj.most_common(5)}
 
 
 def _self_test() -> int:
@@ -324,6 +472,28 @@ def _self_test() -> int:
     out = raw.getvalue()
     assert "시도 2/3" in out and "진짜 경고" in out and "codex  OK" in out and "3%p" in out and "끝줄 개행 없음" in out; n += 1
     assert "시도 1/3" not in out and "페이스" not in out and "최악 소요" not in out and "0%p" not in out and q.dropped == 4; n += 1
+    import tempfile
+    from types import SimpleNamespace as NS2
+    tb = pathlib.Path(tempfile.mkdtemp())
+    h = issue_ticket("proj:a", "조사", "B2", "research", base=tb)
+    assert check_ticket(h, "proj:a", tb)[0] and not check_ticket(h, "proj:b", tb)[0] and not check_ticket("zzzz", "proj:a", tb)[0]; n += 1
+    assert not check_ticket(h, "proj:a", tb, now=1e12)[0]; n += 1
+    hf = issue_ticket("proj:a", "x", "B1", "write", fixed=True, base=tb)
+    assert check_ticket(hf, "proj:a", tb, now=1e12)[0]; n += 1
+    pl = {"plan_required_from": "2026-12-22"}
+    a = NS2(plan_ticket=None, plan_file=None, caller="proj:a")
+    assert plan_gate(a, datetime.date(2026, 12, 21), pl, tb)[0] == "warn" and plan_gate(a, datetime.date(2026, 12, 22), pl, tb)[0] == "reject"; n += 1
+    assert plan_gate(NS2(plan_ticket=h, plan_file=None, caller="proj:a"), datetime.date(2027, 1, 1), pl, tb)[0] == "ok"; n += 1
+    pf = tb / "t.txt"; pf.write_text(hf + "\n")
+    assert plan_gate(NS2(plan_ticket=None, plan_file=str(pf), caller="proj:a"), datetime.date(2027, 1, 1), pl, tb)[0] == "ok"; n += 1
+    tbl = [{"symptom": "`Reading additional input from stdin` 반복", "cause": "빈 본문", "todo": "버전 확인", "dont": "우회", "keys": ["Reading additional input from stdin"]},
+           {"symptom": "`429 Too Many Requests`", "cause": "한도", "todo": "기다려라", "dont": "연타", "keys": ["429 Too Many Requests"]}]
+    d0 = datetime.date(2026, 12, 23)
+    assert record_failure("proj:a", "codex", "429 Too Many Requests", tbl, tb, d0) == [] ; n += 1
+    assert record_failure("proj:a", "codex", "Reading additional input from stdin", tbl, tb, d0) == [1]; n += 1
+    assert fix_gate("proj:a", [], d0, pl, tb, tbl)[0] == "reject" and fix_gate("proj:a", [1], d0, pl, tb, tbl)[0] == "ok"; n += 1
+    assert fix_gate("proj:b", [], d0, pl, tb, tbl)[0] == "ok" and fix_gate("proj:a", [], datetime.date(2026, 12, 21), pl, tb, tbl)[0] == "ok"; n += 1
+    assert fix_gate("proj:a", [], datetime.date(2026, 12, 24), pl, tb, tbl)[0] == "ok"; n += 1
     return n
 
 
