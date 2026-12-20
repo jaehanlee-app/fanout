@@ -9,7 +9,7 @@ today = datetime.date.today()
 force = "--force" in sys.argv
 which = None
 if today.isoformat() == "2026-12-22": which = "ladder"
-elif today.isoformat() == "2026-12-28": which = "plan"
+# 12-28 통과표 보고는 team-infra 지시(261220)로 없앴다
 elif today.weekday() == 0: which = "weekly"
 if "--kind" in sys.argv: which = sys.argv[sys.argv.index("--kind") + 1]
 if not which and not force:
