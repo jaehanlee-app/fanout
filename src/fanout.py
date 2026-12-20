@@ -3847,6 +3847,10 @@ def main() -> int:
     p.add_argument("--rate-retry", type=int, default=2, metavar="N",
                    help="🆕 속도 제한(429)이면 기다렸다 다시 거는 횟수(기본 2). --no-retry 와 별개다 — "
                         "속도 제한은 잠깐 쉬면 풀린다. 0 이면 바로 실패로 돌려준다")
+    p.add_argument("--plan", metavar="할 일 한 줄", default=None,
+                   help="할 일을 넣으면 등급·단계·모드·분량을 골라 **복붙할 명령을 출력**한다(실행 안 함) — 표를 읽지 말고 이것만 쓴다")
+    p.add_argument("--verbose", action="store_true",
+                   help="늘 같은 안내(첫 시도 줄·codex 페이스·비밀 환경변수 차단·최악 소요 등)까지 전부 보인다. 기본은 접는다")
     p.add_argument("--no-ladder", metavar="사유", default=None,
                    help="🔒 261220 — 사다리 자리(--level/--rank/--tier) 없이 부르는 사유 한 줄. **이게 없으면 시행일(2026-12-22) 뒤 거부한다**(그 전엔 경고).")
     p.add_argument("--confirm-long", action="store_true",
@@ -3896,6 +3900,10 @@ def main() -> int:
     p.add_argument("--self-test", action="store_true", help="벤더 호출 없이 자체 테스트만")
     args = p.parse_args()
     _PARSED = True
+    if args.plan is not None:
+        import guards as _gp
+        print(_gp.plan(args.plan, args.caller, "Code/d260817_multivendor_cli_wiring/src/fanout.py"))
+        return 0
     _OUT_DIR = None if args.quota or args.self_test else args.out
     _unset = object()
     ns = argparse.Namespace(**{a.dest: (None if isinstance(a, argparse._AppendAction) else _unset)
@@ -4466,4 +4474,16 @@ def cli_main():
 
 
 if __name__ == "__main__":
+    if not ({"--verbose", "--self-test", "--help", "-h"} & set(sys.argv[1:])) and os.environ.get("FANOUT_VERBOSE") != "1":
+        import guards as _gq
+        _qo, _qe = _gq.QuietOut(sys.stdout), _gq.QuietOut(sys.stderr)
+        sys.stdout, sys.stderr = _qo, _qe
+        try:
+            _rc = cli_main()
+        finally:
+            sys.stdout.flush(); sys.stderr.flush()
+            sys.stdout, sys.stderr = _qo._in, _qe._in
+        if _qo.dropped + _qe.dropped:
+            print(f"(늘 같은 안내 {_qo.dropped + _qe.dropped}줄은 접었다 — 전부 보려면 --verbose)")
+        sys.exit(_rc)
     sys.exit(cli_main())

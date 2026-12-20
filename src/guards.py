@@ -199,6 +199,85 @@ def stage_check(stage: str | None, expect_files=(), mode: str | None = None) -> 
     return None
 
 
+# 7 ───────────────────────────────────────────────────────────────────────────
+# (등급, 레벨 이름, 열쇠말) — 위에서부터 먼저 맞는 것. 사다리 레벨은 generated/LADDER.md, 등급은 desk_tiers.tsv 가 정본이고
+# 여기는 「할 일 → 등급」 거친 번역일 뿐이다(애매하면 B3). 직원이 표를 안 읽게 하려는 것이라 맞추기보다 안전한 쪽(싼 쪽 아닌 B3)을 기본으로 둔다.
+_PLAN_KINDS = [
+    ("B5", "난제",       r"난제|설계 ?(검토|판단)|아키텍처|최종 ?판단|어려운"),
+    ("B4", "확정·검증",  r"확정|검증|적대|반박|비판|감사|발행 ?판정|판정|재현|오류 ?찾"),
+    ("B2", "조사·대조",  r"조사|수집|정독|대조|비교|찾아|검색|훑|읽고 ?정리"),
+    ("B1", "기계 변환",  r"변환|포맷|형식 ?맞|추출|분류|라벨|번역|치환|정리해 ?줘|목록화"),
+]
+_STAGES = [("critic", r"비판|반박|감사|검토|적대|오류"), ("defense", r"변호|반론|옹호"),
+           ("write", r"쓰|작성|집필|저장|만들|초안|보고서|리포트"), ("research", r"조사|수집|찾|정독|대조|비교|검색")]
+
+
+def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py") -> str:
+    """할 일 한 줄 → 복붙할 명령 + 왜 그렇게 골랐는지 한 줄씩(실행 안 함). 규칙 문서를 읽지 않아도 되게 한다."""
+    t = task or ""
+    tier, kind = "B3", "판단·집필(기본)"
+    for tr, nm, pat in _PLAN_KINDS:
+        if re.search(pat, t):
+            tier, kind = tr, nm
+            break
+    stage = next((st for st, pat in _STAGES if re.search(pat, t)), "research")
+    writes = stage == "write" or write_conflict(t, "readonly") is not None
+    if writes:
+        stage = "write"
+    mode = "isolated" if writes else "readonly"
+    cmd = [f"python3 {fanout_path} --tier {tier} --stage {stage} --write-mode {mode}"]
+    if writes:
+        cmd.append("--expect-file out.md")
+    cmd.append(f"--caller {caller or '<내 주소>'} --prompt-file prompt.md")
+    why = [f"등급 {tier} — 할 일을 「{kind}」 로 읽었다(애매하면 B3). 칸·순서는 도구가 사다리표에서 고른다 — 표를 읽을 필요 없다.",
+           f"단계 {stage} — 대장에 남는다. 조사·비판·변호에 집필을 얹지 말고 집필은 따로 부른다.",
+           f"모드 {mode} — " + ("파일을 쓰므로 격리 폴더에 쓰고 `--expect-file` 로 확인한다(결과는 `<out>/files/<벤더>/`)." if writes else "읽기만 하므로 readonly(파일을 만들라고 시키지 마라)."),
+           "분량 — prompt.md 가 2만자를 넘으면 나눠 부른다(넘기면 도구가 경고한다)."]
+    return "복붙할 명령(실행 안 함):\n  " + " \\\n    ".join(cmd) + "\n\n" + "\n".join("  · " + w for w in why)
+
+
+# 8 ───────────────────────────────────────────────────────────────────────────
+# 정상 호출은 「결과 + 한도 한 줄」만 보이게 — 늘 같은 안내는 접는다. 경고(⚠️)·오류·🧭·🪑·표는 그대로 나온다. `--verbose` 면 전부.
+QUIET_PATTERNS = [
+    r"^\s*▶ \S+ 시도 1/\d+ ·",                     # 첫 시도 시작 줄(재시도는 보인다)
+    r"^\s*ℹ️ codex: 화면·앱 조작 도구",
+    r"^\s*ℹ️ codex 페이스:",
+    r"^\s*🔒 \S+: 비밀 환경변수 \d+개",
+    r"^\s*⏱ 최악 소요",
+    r"^\s*⚠️ '추정'은 토큰 x 단가 환산이다",
+    r"^격리 폴더 잔여 파일 0개",
+    r"^\s*📉 \S+ 할당 변화.*: \S+ 0%p\s*$",
+]
+
+
+class QuietOut:
+    """줄 단위로 흔한 안내를 거르는 stdout/stderr 래퍼."""
+
+    def __init__(self, inner, patterns=None):
+        self._in, self._buf = inner, ""
+        self._pats = [re.compile(p) for p in (patterns or QUIET_PATTERNS)]
+        self.dropped = 0
+
+    def write(self, s):
+        self._buf += s
+        while "\n" in self._buf:
+            line, self._buf = self._buf.split("\n", 1)
+            if any(p.search(line) for p in self._pats):
+                self.dropped += 1
+            else:
+                self._in.write(line + "\n")
+        return len(s)
+
+    def flush(self):
+        if self._buf:
+            self._in.write(self._buf)
+            self._buf = ""
+        self._in.flush()
+
+    def __getattr__(self, k):
+        return getattr(self._in, k)
+
+
 def _self_test() -> int:
     from types import SimpleNamespace as NS
     n = 0
@@ -232,6 +311,19 @@ def _self_test() -> int:
     real = load_trouble_table()
     assert len(real) >= 5, "README 표를 못 읽었다"; n += 1
     assert stage_check("write", ["a"]) is None and stage_check("critic", ["a"]) and stage_check("bad") and stage_check(None, ["a"]) is None; n += 1
+    pl = plan("논문 5편을 조사해서 비교하라", "proj:x")
+    assert "--tier B2" in pl and "--stage research" in pl and "--write-mode readonly" in pl and "--caller proj:x" in pl; n += 1
+    pl = plan("결과를 report.md 로 저장하라", None)
+    assert "--stage write" in pl and "--write-mode isolated" in pl and "--expect-file" in pl and "<내 주소>" in pl; n += 1
+    assert "--tier B4" in plan("이 초안을 적대적으로 검증하라") and "--stage critic" in plan("이 초안을 비판하라"); n += 1
+    assert "--tier B3" in plan("그냥 알아서"); n += 1
+    import io
+    raw = io.StringIO(); q = QuietOut(raw)
+    q.write("  ▶ codex 시도 1/3 · 한 시도 상한 1200초\n  ▶ codex 시도 2/3 · 한 시도 상한 1200초\n  ℹ️ codex 페이스: 사용 1%\n  ⏱ 최악 소요 60분\n  ⚠️ 진짜 경고\ncodex  OK\n  📉 codex 할당 변화(호출 앞→뒤): codex·weekly 0%p\n  📉 codex 할당 변화(호출 앞→뒤): codex·weekly 3%p\n끝줄 개행 없음")
+    q.flush()
+    out = raw.getvalue()
+    assert "시도 2/3" in out and "진짜 경고" in out and "codex  OK" in out and "3%p" in out and "끝줄 개행 없음" in out; n += 1
+    assert "시도 1/3" not in out and "페이스" not in out and "최악 소요" not in out and "0%p" not in out and q.dropped == 4; n += 1
     return n
 
 
