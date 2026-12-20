@@ -75,7 +75,7 @@ python3 src/fanout.py --caller "<내 주소>" --tier B1 --stage research -p "바
 
 - B1 단순 작업(번역·분류), B2 조사·자료 읽기, B3 보통 판단·내용 모으기
 - B4 꼼꼼한 검증·비판, B5 어려운 문제, B6 아주 어려운 문제(사용자가 최상위를 요청했을 때만)
-- 칸을 잘 모르겠으면 B3부터 쓴다. 일의 성격으로 벤더를 고를 땐(웹 UI 확인→agy, X 최신 반응→grok, 표·수식 편집→claude) `LADDER_BY_TASK.md` 아래 「기능으로 고르는 칸」을 보거나 `--plan`에 할 일을 적는다.
+- 칸을 잘 모르겠으면 B3부터 쓴다. 일의 성격으로 벤더를 고를 땐(웹 UI 확인→agy, X 최신 반응→grok, 표·수식 편집→claude, 병합용 작은 패치→codex astra) `LADDER_BY_TASK.md` 아래 「기능으로 고르는 칸」을 보거나 `--plan`에 할 일을 적는다.
 
 ## 부르기 전에 확인할 것
 

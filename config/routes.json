@@ -1,20 +1,70 @@
 {
   "_설명": "기능별 첫 후보 — 사다리(난이도)와 별개로 「이 일은 이 벤더」 를 둔다. 근거: Report/261220_WebResearch_FourVendorTaskRouting_Report.md §4 (공개 비교·합성 실측). 상태가 「후보」 인 칸은 다음 실측(relevel)에서 비교해 실측이 이기면 실측대로 바꾼다. `--plan` 이 일 설명에서 pattern 을 찾아 이 칸을 권한다.",
   "routes": [
-    {"key": "web_ui", "label": "웹 시제품·UI·브라우저로 직접 확인", "pattern": "웹 ?시제품|시제품|UI|브라우저로? ?(검증|확인)|화면 ?(검증|확인)|프런트",
-     "vendor": "agy", "model": "gemini-4-neon", "effort": "high", "stage": "write", "mode": "isolated", "web": false,
-     "status": "후보(보고서: 실브라우저 검증 5과제 Antigravity 앞)", "note": "agy 는 샌드박스(직원) 안에서 못 돈다"},
-    {"key": "x_signal", "label": "X(트위터) 원문·최신 반응 발견·감시", "pattern": "X ?검색|트위터|엑스 ?(원문|반응)|최신 ?(반응|신호)|새 ?(항목|글) ?(발견|감시)|X 원문",
-     "vendor": "grok", "model": "grok-4.7", "effort": null, "stage": "research", "mode": "readonly", "web": true,
-     "status": "후보(보고서: X 원문·스레드 조회는 Grok)", "note": "발견은 Grok, 확인은 다른 벤더로 따로 부른다(두 단계)"},
-    {"key": "office_edit", "label": "표·수식·엑셀·기존 PPTX 편집(집필 아님)", "pattern": "엑셀|수식|스프레드시트|PPTX|피벗|셀 ?편집",
-     "vendor": "claude", "model": "claude-opus-5-5", "effort": "medium", "stage": "write", "mode": "isolated", "web": false,
-     "status": "후보(보고서: 같은 Excel 수식 42개에서 Claude 전부 통과)", "note": "초안·최종 집필은 이 칸이 아니다 — 집필은 claude 가 아닌 벤더로"},
-    {"key": "repo_bug", "label": "저장소의 막힌 오류 독립 진단", "pattern": "막힌 ?(오류|버그)|버그 ?(진단|원인)|원인 ?진단|테스트 ?(실패|통과)",
-     "vendor": "agy", "model": "gemini-4-neon", "effort": "medium", "stage": "research", "mode": "readonly-project", "web": false,
-     "status": "후보(보고서: 숨은 테스트 통과 Neon 67%·Opus 55%) — relevel 비교 대기", "note": "고치는 일은 아니다. 진단만"},
-    {"key": "small_patch", "label": "병합용 작은 패치·기존 코드 관례 유지", "pattern": "작은 ?패치|병합|기존 ?(코드|관례)|관례 ?유지|리팩터",
-     "vendor": "claude", "model": "claude-opus-5-5", "effort": "high", "stage": "write", "mode": "project", "web": false,
-     "status": "후보(보고서: 병합 가능 Opus 26%·Neon 19%) — relevel 비교 대기", "note": "테스트가 분명한 변경은 codex 도 대안"}
+    {
+      "key": "web_ui",
+      "label": "웹 시제품·UI·브라우저로 직접 확인",
+      "pattern": "웹 ?시제품|시제품|UI|브라우저로? ?(검증|확인)|화면 ?(검증|확인)|프런트",
+      "vendor": "agy",
+      "model": "gemini-4-neon",
+      "effort": "high",
+      "stage": "write",
+      "mode": "isolated",
+      "web": false,
+      "status": "후보(보고서: 실브라우저 검증 5과제 Antigravity 앞)",
+      "note": "agy 는 샌드박스(직원) 안에서 못 돈다"
+    },
+    {
+      "key": "x_signal",
+      "label": "X(트위터) 원문·최신 반응 발견·감시",
+      "pattern": "X ?검색|트위터|엑스 ?(원문|반응)|최신 ?(반응|신호)|새 ?(항목|글) ?(발견|감시)|X 원문",
+      "vendor": "grok",
+      "model": "grok-4.7",
+      "effort": null,
+      "stage": "research",
+      "mode": "readonly",
+      "web": true,
+      "status": "후보(보고서: X 원문·스레드 조회는 Grok)",
+      "note": "발견은 Grok, 확인은 다른 벤더로 따로 부른다(두 단계)"
+    },
+    {
+      "key": "office_edit",
+      "label": "표·수식·엑셀·기존 PPTX 편집(집필 아님)",
+      "pattern": "엑셀|수식|스프레드시트|PPTX|피벗|셀 ?편집",
+      "vendor": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "stage": "write",
+      "mode": "isolated",
+      "web": false,
+      "status": "후보(보고서: 같은 Excel 수식 42개에서 Claude 전부 통과)",
+      "note": "초안·최종 집필은 이 칸이 아니다 — 집필은 claude 가 아닌 벤더로"
+    },
+    {
+      "key": "repo_bug",
+      "label": "저장소의 막힌 오류 독립 진단",
+      "pattern": "막힌 ?(오류|버그)|버그 ?(진단|원인)|원인 ?진단|테스트 ?(실패|통과)",
+      "vendor": "agy",
+      "model": "gemini-4-neon",
+      "effort": "medium",
+      "stage": "research",
+      "mode": "readonly-project",
+      "web": false,
+      "status": "맞대결 261220: agy neon medium 6/6 · $0.13/건 · 중앙 30초 vs codex astra max 6/6 · $0.19/건 · 24초 — 정확도 동률, 비용 −30% (변이 2줄짜리 합성 6건)",
+      "note": "고치는 일은 아니다. 진단만 · 표본 6건이라 어려운 사례에선 다를 수 있다"
+    },
+    {
+      "key": "small_patch",
+      "label": "병합용 작은 패치·기존 코드 관례 유지",
+      "pattern": "작은 ?패치|병합|기존 ?(코드|관례)|관례 ?유지|리팩터",
+      "vendor": "codex",
+      "model": "gpt-6.3-astra",
+      "effort": "high",
+      "stage": "write",
+      "mode": "project",
+      "web": false,
+      "status": "맞대결 261220: codex astra high 6/6 · $0.18/건 · 22초 vs claude opus-5-5 high 4/5(1건 패치 적용 실패·1건 예산으로 미실행) · $0.33/건 — 승 astra",
+      "note": "합성 명세 6건(한 파일). 기존 코드 관례는 사람이 diff 로 본다"
+    }
   ]
 }
