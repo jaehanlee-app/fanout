@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-20 (11) — 2.50.1 · 직원 샌드박스 안 codex 연결 실패: 원인은 샌드박스의 소켓 제한(모의 시험에서 같은 오류 재현, mimo는 통과) · 고칠 수 없어 실패 때 mimo 명령 안내 + 직원 안 `--plan` 이 mimo 권유
+
 ## 2026-12-20 (10) — 2.50.0 · 글을 고쳤다: README 새로 쓰기(150줄 이내·두괄식·상황별 예시·한 장 실패 표) · `LADDER_BY_TASK.md` · 옛 README 는 `docs/REFERENCE.md` (team-infra `rewrite-docs`, 사용자 「안 읽는 건 글의 문제」)
 - 초안 codex(gpt-6.2-sol high) → 적대 비판 claude(opus xhigh, 직접 실행해 17결함) → 재작성 codex → 맹검 시험. 이상할 때 표는 3칸(증상·할 일·하지 말 것)이고 증상 칸 백틱 조각으로 도구가 자동 매칭한다(`guards.load_trouble_table` 3칸 지원).
 - `--plan` 은 통과표 문구를 빼고 발급도 안 한다(통과표 의무 철회). 실패 안내 `--ack-fix` 시작일을 12/29 로 바로잡음.

@@ -220,6 +220,30 @@ _STAGES = [("critic", r"비판|반박|감사|검토|적대|오류"), ("defense",
            ("write", r"쓰|작성|집필|저장|만들|초안|보고서|리포트"), ("research", r"조사|수집|찾|정독|대조|비교|검색")]
 
 
+def in_staff_sandbox() -> bool:
+    """직원(codex 샌드박스) 안인가 — 대장 폴더를 못 쓰면 그렇다고 본다."""
+    import os, tempfile
+    d = pathlib.Path(os.environ.get("BRAIN_RUN_BASE") or (pathlib.Path.home() / ".brain_runs"))
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=str(d)):
+            return False
+    except Exception:
+        return True
+
+
+def sandbox_codex_hint(results) -> str | None:
+    """직원 안에서 codex 가 연결 오류로 죽으면 mimo 로 부르라고 알려 준다(원인: 직원 샌드박스가 codex 의 연결을 막는다)."""
+    if not in_staff_sandbox():
+        return None
+    for r in results or []:
+        txt = " ".join(str(r.get(k) or "") for k in ("error", "text", "stderr"))
+        if r.get("vendor") == "codex" and ("workspace routing discovery failed" in txt or "failed to refresh available models" in txt):
+            return ("🧭 직원 샌드박스 안에서는 codex 가 연결을 못 한다 — 되풀이하지 말고 mimo 로 부른다: "
+                    "--vendor mimo --model mimo-v2.6-flash --no-ladder \"직원 샌드박스\"")
+    return None
+
+
 def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py", ticket: str | None = None) -> str:
     """할 일 한 줄 → 복붙할 명령 + 왜 그렇게 골랐는지 한 줄씩(실행 안 함). 규칙 문서를 읽지 않아도 되게 한다."""
     t = task or ""
@@ -241,6 +265,8 @@ def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py
            f"단계 {stage} — 대장에 남는다. 조사·비판·변호에 집필을 얹지 말고 집필은 따로 부른다.",
            f"모드 {mode} — " + ("파일을 쓰므로 격리 폴더에 쓰고 `--expect-file` 로 확인한다(결과는 `<out>/files/<벤더>/`)." if writes else "읽기만 하므로 readonly(파일을 만들라고 시키지 마라)."),
            "분량 — prompt.md 가 2만자를 넘으면 나눠 부른다(넘기면 도구가 경고한다)."]
+    if in_staff_sandbox():
+        why.append("직원 샌드박스 안이다 — codex 는 연결이 막혀 실패한다. 이 일은 mimo 로 부른다(--vendor mimo --model mimo-v2.6-flash --no-ladder \"직원 샌드박스\").")
     return "복붙할 명령(실행 안 함):\n  " + " \\\n    ".join(cmd) + "\n\n" + "\n".join("  · " + w for w in why)
 
 

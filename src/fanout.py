@@ -4409,6 +4409,9 @@ def main() -> int:
         import guards as _g2
         for _ln in _g2.failure_help(results):
             print(_ln)
+        _sh = _g2.sandbox_codex_hint(results)
+        if _sh:
+            print("  " + _sh)
         for _r in results:
             if _r.get("error"):
                 _ids = _g2.record_failure(args.caller, _r.get("vendor"), str(_r["error"]))
