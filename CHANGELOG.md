@@ -13,6 +13,10 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-20 (8) — 2.49.1 · 통과표 필수 12/29 로 (team-infra 결정) · 예약 보고 스크립트
+- `guards.plan_required_from` 12/29 (사다리 자리 12/22 는 그대로). 통과표 경고도 `guard_rejects.jsonl`(kind=plan_warn)에 남겨 12/28 에 「표 없는 호출자 수」를 센다.
+- `scripts/ladder_report.py`(12/22 사다리 거부 호출자 · 12/28 통과표 없는 호출자 · 월요일 주간 실패 측정) + launchd plist `com.brain.wiring-guard-report`(매일 08:00, 해당일이 아니면 아무것도 안 함).
+
 ## 2026-12-20 (7) — 2.49.0 · 읽기에 기대지 않고 강제한다 (team-infra `261220_team-infra-to-wiring_force-plan`)
 - ① `--plan "할 일"` 이 통과표(`--plan-ticket <해시>`, 24시간, 호출자 주소 일치)를 낸다. 표 없는 호출은 **2026-12-22 부터 거부**(그 전 경고) — `limits.json guards.plan_required_from`. 자동 스크립트는 `--plan --plan-fixed` 로 만료 없는 표를 한 번 받아 `--plan-file` 에 고정. `--smoke` 는 면제.
 - ② 실패하면 표의 사례 번호를 출력하고(일시적 증상 429·타임아웃 등은 제외), 같은 날 같은 호출자가 다시 부르면 `--ack-fix <번호>` 없이는 거부(같은 날짜부터).

@@ -4050,6 +4050,7 @@ def main() -> int:
         if _ps == "reject":
             _gerr("plan", _pm)
         elif _ps == "warn":
+            _g.log_reject("plan_warn", getattr(args, "caller", None))      # 12/29 전날 「표 없는 호출자 수」를 세려고 경고도 남긴다
             print(f"  ⚠️ {_pm}")
         _fs, _fm = _g.fix_gate(args.caller, [int(x) for x in (args.ack_fix or "").replace(" ", "").split(",") if x.isdigit()])
         if _fs == "reject":
