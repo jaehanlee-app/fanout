@@ -13,6 +13,11 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-20 (10) — 2.50.0 · 글을 고쳤다: README 새로 쓰기(150줄 이내·두괄식·상황별 예시·한 장 실패 표) · `LADDER_BY_TASK.md` · 옛 README 는 `docs/REFERENCE.md` (team-infra `rewrite-docs`, 사용자 「안 읽는 건 글의 문제」)
+- 초안 codex(gpt-6.2-sol high) → 적대 비판 claude(opus xhigh, 직접 실행해 17결함) → 재작성 codex → 맹검 시험. 이상할 때 표는 3칸(증상·할 일·하지 말 것)이고 증상 칸 백틱 조각으로 도구가 자동 매칭한다(`guards.load_trouble_table` 3칸 지원).
+- `--plan` 은 통과표 문구를 빼고 발급도 안 한다(통과표 의무 철회). 실패 안내 `--ack-fix` 시작일을 12/29 로 바로잡음.
+- 예약 보고 launchd `com.brain.wiring-guard-report` 등록(매일 08:00 · 12/22·12/28·월요일만 동작).
+
 ## 2026-12-20 (9) — 2.49.2 · 통과표 철회(기본 꺼짐) · +3 이상 중간 기록 기본 · 샌드박스 직원(코덱스 상주)도 fanout 이 돈다 (team-infra `rewrite-docs`·`amend`·`codex-staff-fanout`)
 - `--no-checkpoint 사유`: 레벨 +3 이상(또는 B5~B7)은 기본으로 `CHECKPOINT.md` 진행 기록을 켠다(readonly → isolated 로 바꿔 기록 파일 하나를 쓰게 · 끝나면 경로 출력).
 - 샌드박스(workspaceWrite)에서: 작업 폴더·대장은 `$TMPDIR/brain_runs` 로 물러나며 한 번만 알린다(`BRAIN_RUN_BASE` 로 지정 가능 · `scripts/ledger_merge.py` 로 본 대장에 합침) · 하위 codex 의 `~/.codex` 쓰기가 막히면 `CODEX_HOME` 그림자(auth.json·config.toml 은 심볼릭 링크만)로 돈다 · `Operation not permitted` 는 「샌드박스」 종류로 분류해 재시도하지 않는다. `sandbox-exec` 로 직원 샌드박스를 흉내 내 자체 시험·실호출 확인.

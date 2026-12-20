@@ -46,4 +46,4 @@ print(body)
 if "--send" in sys.argv:
     f = VAULT / "_meta/handoffs" / f"{today:%y%m%d}_wiring-to-team-infra_{which}-report.md"
     f.write_text(f"---\nfrom: <주소>\nto: <주소>\nsubject: {subj}\nimpact: {'medium' if which != 'weekly' else 'low'}\n---\n\n" + body, encoding="utf-8")
-    print(subprocess.run([sys.executable, "/Users/<you>/dev/board-mail/client/board_send.py", str(f)], capture_output=True, text=True).stdout)
+    print(subprocess.run([sys.executable, str(next(c for c in (pathlib.Path.home()/"dev/board-mail/client/board_send.py", pathlib.Path.home()/"work/board-mail/client/board_send.py") if c.exists())), str(f)], capture_output=True, text=True).stdout)

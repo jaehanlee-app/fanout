@@ -3923,13 +3923,7 @@ def main() -> int:
     _PARSED = True
     if args.plan is not None:
         import guards as _gp
-        _t = _gp.plan(args.plan, args.caller, "Code/d260817_multivendor_cli_wiring/src/fanout.py")
-        _tier = _t.split("--tier ")[1].split()[0]
-        _stg = _t.split("--stage ")[1].split()[0]
-        _h = _gp.issue_ticket(args.caller, args.plan, _tier, _stg, fixed=args.plan_fixed)
-        print(_gp.plan(args.plan, args.caller, "Code/d260817_multivendor_cli_wiring/src/fanout.py", ticket=_h))
-        if args.plan_fixed:
-            print(f"\n  · 고정 통과표 {_h} — 스크립트에 `--plan-file <파일>` 로 박는다(파일에 이 해시 한 줄).")
+        print(_gp.plan(args.plan, args.caller, "Code/d260817_multivendor_cli_wiring/src/fanout.py"))
         return 0
     _OUT_DIR = None if args.quota or args.self_test else args.out
     _unset = object()
@@ -4419,7 +4413,7 @@ def main() -> int:
             if _r.get("error"):
                 _ids = _g2.record_failure(args.caller, _r.get("vendor"), str(_r["error"]))
                 if _ids:
-                    print(f"  🧭 사례 {','.join(map(str, _ids))} — 12/22부터 오늘 같은 증상으로 다시 부르려면 대응을 따른 뒤 `--ack-fix {','.join(map(str, _ids))}` 를 붙여라.")
+                    print(f"  🧭 사례 {','.join(map(str, _ids))} — 12/29부터 오늘 같은 증상으로 다시 부르려면 대응을 따른 뒤 `--ack-fix {','.join(map(str, _ids))}` 를 붙여라.")
     except Exception:
         pass
     report(results, budget, skipped, args.out)

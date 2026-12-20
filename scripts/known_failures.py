@@ -20,4 +20,4 @@ print(body)
 if "--send" in sys.argv:
     f = pathlib.Path(__file__).resolve().parents[3] / "_meta/handoffs" / f"{datetime.date.today():%y%m%d}_wiring-to-team-infra_known-failures.md"
     f.write_text("---\nfrom: <주소>\nto: <주소>\nsubject: 주간 — 알려진 실패 측정\nimpact: low\n---\n\n" + body, encoding="utf-8")
-    print(subprocess.run([sys.executable, "/Users/<you>/dev/board-mail/client/board_send.py", str(f)], capture_output=True, text=True).stdout)
+    print(subprocess.run([sys.executable, str(next(c for c in (pathlib.Path.home()/"dev/board-mail/client/board_send.py", pathlib.Path.home()/"work/board-mail/client/board_send.py") if c.exists())), str(f)], capture_output=True, text=True).stdout)

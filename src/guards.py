@@ -154,8 +154,10 @@ def load_trouble_table(readme: pathlib.Path | None = None) -> list:
         if not ln.startswith("|") or ln.startswith("|---") or ln.startswith("| 증상"):
             continue
         c = [x.strip() for x in ln.strip().strip("|").split(" | ")]
-        if len(c) < 4:
+        if len(c) < 3:
             continue
+        if len(c) == 3:                      # 새 표(261220): 증상 | 할 일 | 하지 말 것
+            c = [c[0], "", c[1], c[2]]
         keys = [k for k in re.findall(r"`([^`]{8,})`", c[0])]
         keys += re.findall(r"[\"“'「]([^\"”'」]{10,})[\"”'」]", c[0])
         rows.append({"symptom": c[0], "cause": c[1], "todo": c[2], "dont": c[3], "keys": keys})
@@ -188,7 +190,8 @@ def failure_help(results, table=None) -> list[str]:
                 continue
             seen.add(key)
             out.append(f"  🧭 {r.get('vendor')} 실패 — README 「뭔가 이상할 때」와 같은 증상이다:\n"
-                       f"     원인: {m['cause'][:200]}\n     ✅ 할 것: {m['todo'][:240]}\n     🔴 하지 마라: {m['dont'][:160]}")
+                       + (f"     원인: {m['cause'][:200]}\n" if m['cause'] else "")
+                       + f"     ✅ 할 것: {m['todo'][:240]}\n     🔴 하지 마라: {m['dont'][:160]}")
     return out
 
 
@@ -234,13 +237,10 @@ def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py
     if writes:
         cmd.append("--expect-file out.md")
     cmd.append(f"--caller {caller or '<내 주소>'} --prompt-file prompt.md")
-    if ticket:
-        cmd.append(f"--plan-ticket {ticket}")
     why = [f"등급 {tier} — 할 일을 「{kind}」 로 읽었다(애매하면 B3). 칸·순서는 도구가 사다리표에서 고른다 — 표를 읽을 필요 없다.",
            f"단계 {stage} — 대장에 남는다. 조사·비판·변호에 집필을 얹지 말고 집필은 따로 부른다.",
            f"모드 {mode} — " + ("파일을 쓰므로 격리 폴더에 쓰고 `--expect-file` 로 확인한다(결과는 `<out>/files/<벤더>/`)." if writes else "읽기만 하므로 readonly(파일을 만들라고 시키지 마라)."),
-           "분량 — prompt.md 가 2만자를 넘으면 나눠 부른다(넘기면 도구가 경고한다).",
-           "통과표 — `--plan-ticket` 이 있어야 부를 수 있다(24시간 유효 · 호출자 주소가 같아야 한다)."]
+           "분량 — prompt.md 가 2만자를 넘으면 나눠 부른다(넘기면 도구가 경고한다)."]
     return "복붙할 명령(실행 안 함):\n  " + " \\\n    ".join(cmd) + "\n\n" + "\n".join("  · " + w for w in why)
 
 
@@ -400,7 +400,7 @@ def fix_gate(caller, acked, today=None, limits=None, base=None, table=None):
     if not left:
         return "ok", None
     table = load_trouble_table() if table is None else table
-    lines = [f"사례 {i}: {table[i-1]['cause'][:80]} → ✅ {table[i-1]['todo'][:100]} · 🔴 {table[i-1]['dont'][:60]}" for i in left if 0 < i <= len(table)]
+    lines = [f"사례 {i}: {table[i-1]['cause'][:80] or table[i-1]['symptom'][:60]} → ✅ {table[i-1]['todo'][:100]} · 🔴 {table[i-1]['dont'][:60]}" for i in left if 0 < i <= len(table)]
     return "reject", ("오늘 같은 증상으로 이미 실패했다 — 대응을 따랐다는 표시 `--ack-fix " + ",".join(map(str, left)) + "` 없이는 다시 부르지 않는다.\n  " + "\n  ".join(lines))
 
 
