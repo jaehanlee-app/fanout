@@ -404,6 +404,13 @@ def native_cmd(cmd):
 # 한쪽만 적용됐고, `mbp` 에서 **0.0초에 「실행 파일 없음」** 으로 죽었다.
 #
 # **규칙: PATH 조회 → 알려진 접두 → 마지막에 PATH 에 맡긴다.** 벤더별로 다르게 하지 않는다.
+def _common_bin_dirs() -> list:
+    """알려진 실행 파일 폴더(있는 것만). PATH 가 빈약한 직원 셸(agy·샌드박스)에서도 벤더 CLI 를 찾게 한다(261220 team-infra)."""
+    home = pathlib.Path(os.path.expanduser("~"))
+    cands = ["/opt/homebrew/bin", "/usr/local/bin", str(home / ".local" / "bin"), str(home / ".npm-global" / "bin"), str(home / ".grok" / "bin")]
+    return [d for d in cands if pathlib.Path(d).is_dir()]
+
+
 def _find(name: str, *fallbacks: str) -> str:
     """실행 파일을 찾는다. **기기마다 다른 것은 조회하고, 같은 것만 박는다.**"""
     found = shutil.which(name)
@@ -412,6 +419,10 @@ def _find(name: str, *fallbacks: str) -> str:
     for cand in fallbacks:
         if pathlib.Path(cand).exists():
             return cand
+    for d in _common_bin_dirs():
+        c = pathlib.Path(d) / name
+        if c.is_file() and os.access(c, os.X_OK):
+            return str(c)
     return name  # 못 찾으면 PATH 에 맡기고 실패는 호출부가 경로와 함께 보고한다
 
 
@@ -632,6 +643,11 @@ def scrubbed_env(vendor: str, passed: tuple = ()) -> tuple[dict, list]:
             dropped.append(k)
             continue
         env[k] = v
+    _path = env.get("PATH", "")
+    _have = _path.split(os.pathsep) if _path else []
+    _extra = [d for d in _common_bin_dirs() if d not in _have]
+    if _extra and "PATH" in env:   # claude 는 `env node` 로 돈다 — 폴더가 PATH 에 없으면 실행 파일을 찾아도 죽는다
+        env["PATH"] = os.pathsep.join(_have + _extra)
     _home = _sandbox_codex_home(vendor, env)
     if _home:
         env["CODEX_HOME"] = _home
