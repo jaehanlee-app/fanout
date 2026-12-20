@@ -13,6 +13,12 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-20 — 2.46.5 · 도구 쪽 보강 2건(TFM 사고 261220, team-infra 요청)
+- **① `---` 앞머리 프롬프트**: codex 는 프롬프트가 `-` 로 시작하면 옵션으로 읽어 0초에 죽었다(261005 propertydesk 신고와 같은 뿌리). 프롬프트가 `-` 로 시작할 때만 `--` 로 옵션 끝을 알린다(`vendors._prompt_tail`). 실호출: `---\ntitle…` 프롬프트 파일 → 1시도·응답 OK. 평소 명령줄은 그대로. ⚠️ claude·agy·grok 의 같은 조합은 시험하지 않았다(agy 는 아래 계정 문제로 못 불렀다).
+- **② 사다리 자리 경고**: `--level`·`--rank`·`--tier` 가 다 없으면 「대장에서 레벨을 못 가른다」 경고 한 줄(막지 않는다, `missing_ladder_warning`).
+- 시험: vendors 91 · fanout 460(경고 개수 단언을 3으로, 새 단언 5개). 실호출로 경고 있음·없음 둘 다 확인.
+- 🔴 **겸사 발견**: agy 호출이 `Eligibility check failed: Your current account is not eligible for Antigravity` 로 3시도 모두 실패한다(261220 맥미니). 코드 문제가 아니라 계정 쪽이다 — 사용자 확인 필요(재로그인 등, 내가 손대지 않는다).
+
 ## 2026-12-19 (2) — 2.46.4 · codex `--browser`/MCP 호출이 `--sandbox` 충돌로 즉시 실패하던 것
 - 증상(travel-assistant 신고, 호텔 가격 수집 25곳 막힘): `error: the argument '--approve-for-me' cannot be used with '--sandbox <SANDBOX_MODE>'` — codex CLI 0.177.4 에서 둘이 같이 못 간다. write-mode 가 `--sandbox` 를 항상 붙이므로 MCP(`--browser`·`--mcp`) codex 호출이 전부 죽었다.
 - 고침: `--approve-for-me` 대신 같은 뜻의 설정 키 `-c approval_policy="on-request" -c approvals_reviewer="auto_review"`(바이너리의 키 이름으로 확인). 샌드박스는 그대로.

@@ -739,6 +739,12 @@ def agy_kernel_profile(writable, state_dirs=("~/.gemini/antigravity-cli",), deny
             '(regex #"^/dev/fd/") (regex #"^/dev/ttys"))\n' + tail)   # 나중 규칙이 이긴다 — 막을 자리를 맨 뒤에
 
 
+def _prompt_tail(prompt: str) -> list:
+    """프롬프트가 `-` 로 시작하면(예: `---` 마크다운 앞머리) 옵션으로 읽혀 0초에 죽는다(261005·261220 TFM 사고).
+    그때만 `--` 로 옵션 끝을 알린다 — 평소 명령줄은 그대로 둔다."""
+    return (["--", prompt] if prompt.lstrip().startswith("-") else [prompt])
+
+
 def build_command(vendor, prompt, model=None, effort=None, cwd=None, no_tools=False,
                   allow_bash=None, plan_only=False,
                   allow_tools=False, sandbox=False, web=False, max_turns=None, net=False,
@@ -874,7 +880,7 @@ def build_command(vendor, prompt, model=None, effort=None, cwd=None, no_tools=Fa
             #    codex 자체 샌드박스를 끄고 쓰기·읽기 제한을 **바깥 프로필에 맡긴다.** fanout 이 바깥 봉쇄를
             #    호출 전에 실측하고(금지 경로 읽기 → 막혀야 통과), 대장에 「바깥 샌드박스 의존」을 남긴다.
             cmd += ["--sandbox", "danger-full-access"]
-            cmd.append(prompt)
+            cmd += _prompt_tail(prompt)
             return cmd
         if read_only:
             # 🔴🔴 **260910 — 이 갈래가 없어서 `readonly-project` 가 쓰기를 허용하고 있었다.**
@@ -907,7 +913,7 @@ def build_command(vendor, prompt, model=None, effort=None, cwd=None, no_tools=Fa
         if net and "sandbox_workspace_write.network_access=true" not in cmd:
             # 🔴 261112 — 「요청했는데 명령줄엔 없다」를 조용히 통과시키면 가짜 성공이다.
             raise ValueError("codex: --allow-net 인데 명령줄에 network_access 가 안 붙었다 — 조용히 무시하지 않는다")
-        cmd.append(prompt)  # 프롬프트는 마지막
+        cmd += _prompt_tail(prompt)  # 프롬프트는 마지막
         return cmd
 
     if vendor == "claude":
@@ -1295,6 +1301,9 @@ def _self_test() -> None:
     assert 'approvals_reviewer="auto_review"' in _cx and 'approval_policy="on-request"' in _cx, \
         "codex 는 승인 정책이 MCP 호출을 거부한다 — 자동 검토 설정이 있어야 한다"
     assert "--approve-for-me" not in _cx, "0.177.4: --approve-for-me 는 --sandbox 와 충돌한다(261219)"
+    _dash = build_command("codex", "---\ntitle: x\n---\n본문", sandbox=True)
+    assert _dash[-2] == "--" and _dash[-1].startswith("---"), "앞머리 `---` 프롬프트는 `--` 뒤에 와야 한다(옵션으로 읽혀 0초 실패)"
+    assert build_command("codex", "q", sandbox=True)[-2] != "--", "평소 프롬프트에는 `--` 를 붙이지 않는다"
     gk = build_command("grok", "q", mcp="canary")
     assert gk.index("--trust") < gk.index("-p"), "grok --trust 는 -p 앞에 와야 한다 (없으면 조용히 안 붙는다)"
     # ⚠️ 260827 — `--mcp-env` 가 **codex 에만 조용히 무시되던** 결함의 회귀 방지.

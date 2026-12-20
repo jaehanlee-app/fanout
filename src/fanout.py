@@ -931,6 +931,15 @@ def print(*args, **kwargs):
         builtins.print(*args, **kwargs)
 
 
+def missing_ladder_warning(args):
+    """사다리 자리(`--level`·`--rank`)도 `--tier` 도 없이 부르면 대장에서 레벨을 가를 수 없다(261220 TFM 사고).
+    막지 않고 한 줄만 낸다 — 대장 `ledger.py --by level` 이 이 호출을 「레벨 없음」으로 묶는다."""
+    if getattr(args, "tier", None) or getattr(args, "level", None) is not None or getattr(args, "rank", None) is not None:
+        return None
+    return ("사다리 자리(--level/--rank)를 안 줬다 — 이 호출은 대장에서 레벨을 가를 수 없다. "
+            "어느 칸(예: --level -1 --rank 2)으로 부른 것인지 붙여라(막지는 않는다)")
+
+
 def ignored_argument_warnings(args, given, picked, mode, cfg):
     """명시한 옵션만 검사한다. 혼합 벤더에서는 무시하는 벤더를 밝힌다."""
     def has(*names):
@@ -2366,7 +2375,9 @@ def _tips_self_test() -> None:
                 lines = output.getvalue().splitlines()
                 assert sum(line.lstrip().startswith("💡") for line in lines) == 1
                 assert any("💡 --browser" in line for line in lines)
-                assert "요약: ⚠️2 · 🔒1 · 💡1 — 자세히는 위" in lines
+                # ⚠️3 = 기존 경고 2개 + 「사다리 자리 안 줌」 경고 1개(261220 추가)
+                assert "요약: ⚠️3 · 🔒1 · 💡1 — 자세히는 위" in lines
+                assert any("사다리 자리(--level/--rank)를 안 줬다" in l for l in lines)
                 assert lines[-2:] == ["⚠️ 기존 경고 1", "⚠️ 기존 경고 2"]
         finally:
             globals().update(zip(("_CALLER", "_LOG_COUNTS", "_TIPS_ACTIVE", "_TIP_SHOWN"), saved))
@@ -2491,6 +2502,10 @@ def _self_test_body() -> None:
         given = {("prompt" if x == "-p" else x[2:].split("=", 1)[0].replace("-", "_")) for x in argv if x.startswith("-")}
         return ignored_argument_warnings(args, given, picked, mode, cfg0)
     assert not ws([])
+    assert missing_ladder_warning(SimpleNamespace(tier=None, level=None, rank=None)), "자리 없이 부르면 경고한다"
+    assert not missing_ladder_warning(SimpleNamespace(tier=None, level="-1", rank=None))
+    assert not missing_ladder_warning(SimpleNamespace(tier=None, level=None, rank=3))
+    assert not missing_ladder_warning(SimpleNamespace(tier="B4", level=None, rank=None)), "--tier 는 자리를 등급표가 정한다"
     assert any("--vendor" in w for w in ws(["--vendor=codex"], args=SimpleNamespace(tier="B4", mcp=None, model=None, effort=None)))
     assert any("--seats" in w for w in ws(["--seats=1"]))
     assert any("--seat-mode" in w for w in ws(["--seat-mode", "deep"]))
@@ -3976,6 +3991,9 @@ def main() -> int:
     mode = args.write_mode or cfg["write_mode"]["default"]
     for warning in ignored_argument_warnings(args, given, picked, mode, cfg):
         print(f"  ⚠️ {warning}")
+    _mw = missing_ladder_warning(args)
+    if _mw:
+        print(f"  ⚠️ {_mw}")
     # ⚠️ `allow_tools` 를 여기 안 넣으면 `call_vendor` 의 `opts.get("allow_tools", False)`
     # 가 늘 False 로 떨어져 **agy 에 권한 플래그가 어떤 모드에서도 안 붙는다**
     # (260820 <주소> 지적 → 재확인). agy 는 헤드리스에서 도구 승인을 자동
