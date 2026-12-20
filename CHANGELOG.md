@@ -13,6 +13,9 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-20 (4) — 2.47.2 · grok 구독 해지 — 부르면 한 줄로 바로 멈춘다 (team-infra `261220_team-infra-to-wiring_grok-cancelled`)
+- `config/limits.json guards.cancelled_vendors` 에 grok 등록 → fanout 이 grok 을 고르면 「🛑 grok: 구독 해지됨」 한 줄 출력, 다른 벤더가 남으면 그것만 부르고 없으면 종료 2(재시도 없음). 다시 쓰게 되면 그 항목만 지운다.
+
 ## 2026-12-20 (3) — 2.47.1 · 🔴 2.47.0 이 시작 단계에서 죽던 것 (`--confirm-long` 도움말의 `30%` · commoditydesk·homepage-design 신고)
 - 원인: 2.47.0 이 추가한 옵션 도움말에 `30% 아래` 라고 썼는데 argparse 는 `%` 를 서식 문자로 읽는다 — 새 파이썬(3.14)은 옵션을 등록하는 순간 `badly formed help string` 으로 죽고, 3.9 는 `--help` 에서만 죽었다. 고침: `30%%`.
 - **왜 못 잡았나**: 내 시험이 3.9(시스템 python3) 로만 돌았고 `--help` 를 그려 보지 않았다. 이제 자체 시험이 `--help` 를 실제로 그린다(457개 단언). 3.14 로 `--help`·실호출 확인.

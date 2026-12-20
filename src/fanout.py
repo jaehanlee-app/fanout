@@ -931,6 +931,11 @@ def print(*args, **kwargs):
         builtins.print(*args, **kwargs)
 
 
+def _limits_guards():
+    import guards as _gg
+    return _gg._limits()
+
+
 def ignored_argument_warnings(args, given, picked, mode, cfg):
     """명시한 옵션만 검사한다. 혼합 벤더에서는 무시하는 벤더를 밝힌다."""
     def has(*names):
@@ -3994,6 +3999,15 @@ def main() -> int:
         print("config/limits.json 의 vendors 에서 켠다.", file=sys.stderr)
         return 1
 
+    # 🔒 261220 해지된 벤더(구독 없음) — 재시도로 시간 쓰지 말고 한 줄로 바로 멈춘다(team-infra)
+    _canc = (_limits_guards() or {}).get("cancelled_vendors", {})
+    _hit = [v for v in picked if v in _canc]
+    if _hit:
+        for v in _hit:
+            print(f"🛑 {v}: {_canc[v]}", file=sys.stderr)
+        picked = [v for v in picked if v not in _canc]
+        if not picked:
+            return 2
     mode = args.write_mode or cfg["write_mode"]["default"]
     for warning in ignored_argument_warnings(args, given, picked, mode, cfg):
         print(f"  ⚠️ {warning}")
