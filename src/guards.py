@@ -64,7 +64,7 @@ def log_reject(kind: str, caller: str | None) -> None:
 # 2 ───────────────────────────────────────────────────────────────────────────
 _NEG = re.compile(r"하지 ?마|말고|말라|금지|않는다|않도록|안 ?써|쓰지|저장하지|만들지|read-?only|읽기 ?전용")
 _WRITE = re.compile(
-    r"(저장하라|저장해라|저장해 ?줘|저장할 것|파일로 ?(써|저장|만들|작성)|파일을 ?(만들|써|작성)|\S+\.(md|json|txt|csv|py|html)\s*(로|에|을|를)\s*(써|저장|만들|작성)"
+    r"(저장하라|저장해라|저장해 ?줘|저장할 것|파일로 ?(써|저장|만들|작성)|파일을 ?(만들어|써서|써 ?줘|써라|작성해|작성하라|만드시)|\S+\.(md|json|txt|csv|py|html)\s*(로|에|을|를)\s*(써|저장|만들|작성)"
     r"|write (it |the \w+ )?(to|into) |save (it |the \w+ )?(to|as|into) |create (a )?file)", re.I)
 
 
@@ -483,6 +483,7 @@ def _self_test() -> int:
     assert ladder_gate(NS(tier=None, level=None, rank=None, no_ladder="  "), d(2027, 1, 1), lim)[0] == "reject"; n += 1
     assert write_conflict("결과를 out.md 로 저장하라", "readonly") and write_conflict("x", "readonly-project", ["a.md"]); n += 1
     assert write_conflict("파일을 만들어라", "readonly") ; n += 1
+    assert write_conflict("파일을 쓰게 하려면 isolated 를 쓴다", "readonly") is None; n += 1
     assert write_conflict("읽고 요약만 해라. 파일을 만들지 마라", "readonly") is None; n += 1
     assert write_conflict("결과를 out.md 로 저장하라", "isolated") is None and write_conflict("결과를 out.md 로 저장하라", "project") is None; n += 1
     assert write_conflict("그냥 질문", "readonly") is None; n += 1
