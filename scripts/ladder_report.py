@@ -2,6 +2,15 @@
 """예약 보고(team-infra 261220): 12/22 아침 「사다리 자리 없이 부르는 호출자」 · 12/28 「통과표 없는 호출자」 · 매주 월요일 「알려진 실패 측정」.
 `~/.brain_runs/guard_rejects.jsonl`(거부·경고 기록)과 대장을 센다. 날짜가 아니면 아무것도 안 한다(`--force` 로 시험). `--send` 면 team-infra 에 게시판 편지."""
 import collections, datetime, json, pathlib, subprocess, sys
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
+import localcfg
+
+if "--send" in sys.argv:
+    report_from = localcfg.get("report_from")
+    report_to = localcfg.get("report_to")
+    if not report_from or not report_to:
+        print("config/local.json 에 report_from·report_to 를 적어라(config/local.example.json 참고)")
+        sys.exit(0)
 
 HOME = pathlib.Path.home()
 VAULT = pathlib.Path(__file__).resolve().parents[3]
@@ -26,7 +35,6 @@ if rp.exists():
         k, c = r.get("kind"), r.get("caller") or "(없음)"
         if k in ("ladder", "plan", "fix"): rej[(k, c)] += 1
         elif k == "plan_warn": warn[c] += 1
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 import guards
 L = []
 if which == "ladder":
@@ -45,5 +53,5 @@ body = "\n".join(L) + "\n"
 print(body)
 if "--send" in sys.argv:
     f = VAULT / "_meta/handoffs" / f"{today:%y%m%d}_wiring-to-team-infra_{which}-report.md"
-    f.write_text(f"---\nfrom: <주소>\nto: <주소>\nsubject: {subj}\nimpact: {'medium' if which != 'weekly' else 'low'}\n---\n\n" + body, encoding="utf-8")
+    f.write_text(f"---\nfrom: {report_from}\nto: {report_to}\nsubject: {subj}\nimpact: {'medium' if which != 'weekly' else 'low'}\n---\n\n" + body, encoding="utf-8")
     print(subprocess.run([sys.executable, str(next(c for c in (pathlib.Path.home()/"dev/board-mail/client/board_send.py", pathlib.Path.home()/"work/board-mail/client/board_send.py") if c.exists())), str(f)], capture_output=True, text=True).stdout)

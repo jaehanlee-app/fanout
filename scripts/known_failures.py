@@ -6,6 +6,14 @@
 """
 import datetime, pathlib, subprocess, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
+import localcfg
+
+if "--send" in sys.argv:
+    report_from = localcfg.get("report_from")
+    report_to = localcfg.get("report_to")
+    if not report_from or not report_to:
+        print("config/local.json 에 report_from·report_to 를 적어라(config/local.example.json 참고)")
+        sys.exit(0)
 import guards
 days = int(sys.argv[sys.argv.index("--days") + 1]) if "--days" in sys.argv else 7
 since = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
@@ -19,5 +27,5 @@ body = "\n".join(L) + "\n"
 print(body)
 if "--send" in sys.argv:
     f = pathlib.Path(__file__).resolve().parents[3] / "_meta/handoffs" / f"{datetime.date.today():%y%m%d}_wiring-to-team-infra_known-failures.md"
-    f.write_text("---\nfrom: <주소>\nto: <주소>\nsubject: 주간 — 알려진 실패 측정\nimpact: low\n---\n\n" + body, encoding="utf-8")
+    f.write_text(f"---\nfrom: {report_from}\nto: {report_to}\nsubject: 주간 — 알려진 실패 측정\nimpact: low\n---\n\n" + body, encoding="utf-8")
     print(subprocess.run([sys.executable, str(next(c for c in (pathlib.Path.home()/"dev/board-mail/client/board_send.py", pathlib.Path.home()/"work/board-mail/client/board_send.py") if c.exists())), str(f)], capture_output=True, text=True).stdout)

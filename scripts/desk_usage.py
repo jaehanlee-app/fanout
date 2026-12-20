@@ -17,18 +17,20 @@ import argparse, collections, datetime, glob, json, os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "src"))
 sys.path.insert(0, HERE)
+import localcfg
 import fanout            # noqa: E402
 import shadow_usage as su  # noqa: E402
 import shadow_compare as sc  # noqa: E402
 
 # 데스크 → (프로젝트 폴더 키워드, 대장 caller). desk_schedule.tsv 의 데스크 이름과 같다.
+desk_callers = localcfg.get("desk_callers", {})
 DESKS = {
-    "stock": ("stockdesk", "<주소>"), "token": ("tokendesk", "<주소>"),
-    "macro": ("macro-desk", "<주소>"), "bond": ("bond-desk", "<주소>"),
-    "commodity": ("commodity-desk", "<주소>"), "discovery": ("d261001-discovery", "<주소>"),
-    "fx": ("fx-desk", "<주소>"), "property": ("property-desk", "<주소>"),
-    "reit": ("reit-desk", "<주소>"), "etf": ("etf-desk", "<주소>"),
-    "validation": ("desk-validation", "<주소>"), "semi": ("semidesk", "<주소>"),
+    "stock": ("stockdesk", desk_callers.get("stock")), "token": ("tokendesk", desk_callers.get("token")),
+    "macro": ("macro-desk", desk_callers.get("macro")), "bond": ("bond-desk", desk_callers.get("bond")),
+    "commodity": ("commodity-desk", desk_callers.get("commodity")), "discovery": ("d261001-discovery", desk_callers.get("discovery")),
+    "fx": ("fx-desk", desk_callers.get("fx")), "property": ("property-desk", desk_callers.get("property")),
+    "reit": ("reit-desk", desk_callers.get("reit")), "etf": ("etf-desk", desk_callers.get("etf")),
+    "validation": ("desk-validation", desk_callers.get("validation")), "semi": ("semidesk", desk_callers.get("semi")),
 }
 CODE_EXT = (".py", ".sh", ".js", ".ts", ".tsx", ".json", ".tsv", ".yaml", ".yml", ".toml", ".css", ".sql", ".ipynb")
 DOC_EXT = (".md", ".html", ".txt", ".csv", ".rst")
@@ -117,7 +119,7 @@ def scan(t0, t1, pricing):
             if d.get("type") != "assistant" or "/.brain_runs/fanout" in (d.get("cwd") or "") or d.get("entrypoint") == "sdk-cli":
                 continue
             desk = name_desk or dir_desk       # 이름이 있으면 이름(시점별), 없으면 프로젝트 폴더
-            if desk is None:
+            if desk is None or not DESKS[desk][1]:
                 continue
             m = d.get("message") or {}
             u = m.get("usage")
@@ -144,7 +146,7 @@ def scan(t0, t1, pricing):
 
 def ledger(t0, t1):
     out = collections.defaultdict(lambda: [0, 0.0, {k: 0 for k in su.TYPES}])      # (desk, 날짜, 벤더) -> ...
-    by_caller = {c: k for k, (_kw, c) in DESKS.items()}
+    by_caller = {c: k for k, (_kw, c) in DESKS.items() if c}
     import ledger_share      # 이 기기 원장 + 다른 기기가 내보낸 파일(합본, 읽기 전용)
     if True:
         for l in ledger_share.lines():
@@ -192,6 +194,8 @@ def main():
 
     rows = []
     for desk in DESKS:
+        if not DESKS[desk][1]:
+            continue
         sn, su_, stk = sums(sh, desk)
         cn, cu, ctk = sums(lg, desk, lambda k: k[2] == "claude")
         xn, xu, xtk = sums(lg, desk, lambda k: k[2] == "codex")

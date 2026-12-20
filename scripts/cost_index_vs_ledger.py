@@ -11,6 +11,9 @@
 import argparse, csv, json, math, os, statistics, sys
 from collections import defaultdict
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
+import localcfg
+
 HARNESS_NAME = "d260810_multivendor_audit_harness"
 
 
@@ -50,7 +53,7 @@ def main():
     ap.add_argument("--index", default=None, help="cost_index.tsv (기본: 하니스의 가장 최근 회차)")
     ap.add_argument("--ledger", default=os.path.expanduser("~/.brain_runs/ledger.jsonl"))
     ap.add_argument("--out", default="-")
-    ap.add_argument("--core-caller", default="<주소>")
+    ap.add_argument("--core-caller", default=localcfg.get("core_caller", ""))
     ap.add_argument("--k", type=float, default=None, help="지수 1.0 의 달러값을 직접 준다(기본: desk-core 겹침 칸 10개 이상이면 거기서 맞추고, 아니면 261009 값 0.0571)")
     a = ap.parse_args()
     harness = find_harness(a.harness_dir)

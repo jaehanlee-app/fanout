@@ -3121,7 +3121,7 @@ def _self_test_body() -> None:
     # 대응 지침을 README 에 넣어 놓고 오류 문구가 그것을 안 가리키면 아무도 안 본다.
     # 오늘만 세 팀이 같은 자리에서 헤맸다 — 실패하는 순간에 길을 알려 준다.
     # 🔴 260902 — 대장이 「누가」를 안 적으면 「누가 얼마나 썼나」를 못 낸다.
-    assert caller_id("<주소>") == ("<주소>", "명시"), "--caller 가 안 먹는다"
+    assert caller_id("proj:x") == ("proj:x", "명시"), "--caller 가 안 먹는다"
     _c, _src = caller_id()
     assert _c and _src in ("환경변수", "추론"), "호출자를 못 정한다"
     assert '"caller"' in inspect.getsource(annotate_cost), "대장에 호출자를 안 적는다"
@@ -3537,7 +3537,7 @@ def _self_test_body() -> None:
     assert _is_test_row({"ts": "t", "vendor": "v0"}), "픽스처를 못 알아본다"
     assert _is_test_row({"ts": "2026-09-10T09:00:00+0900", "vendor": "v12"}), "픽스처를 못 알아본다"
     assert not _is_test_row({"ts": "2026-09-10T09:00:00+0900", "vendor": "grok",
-                             "caller": "<주소>"}), \
+                             "caller": "proj:x"}), \
         "남의 실호출을 우리 시험 줄로 읽는다 — 260910 거짓 실패의 정체다"
     assert not _is_test_row({"ts": "2026-09-10T09:00:00+0900", "vendor": "claude"})
     assert "_is_test_row(row)" in inspect.getsource(_self_test), "검사가 그 판정을 안 쓴다"

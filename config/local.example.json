@@ -1,0 +1,19 @@
+{
+  "report_from": "<보내는 주소>",
+  "report_to": "<받는 주소>",
+  "core_caller": "<표준 실험 호출자 주소>",
+  "desk_callers": {
+    "stock": "<주소>",
+    "token": "<주소>",
+    "macro": "<주소>",
+    "bond": "<주소>",
+    "commodity": "<주소>",
+    "discovery": "<주소>",
+    "fx": "<주소>",
+    "property": "<주소>",
+    "reit": "<주소>",
+    "etf": "<주소>",
+    "validation": "<주소>",
+    "semi": "<주소>"
+  }
+}

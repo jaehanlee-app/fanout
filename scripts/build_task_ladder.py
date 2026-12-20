@@ -29,7 +29,7 @@ TASKS = [
     ("B5", "어려운 문제 · 연구 설계", "한 번에 길게 시키지 말고 단계를 나눈다."),
     ("B6", "아주 어려운 문제", "사용자가 「최상위」라고 했을 때만."),
 ]
-L = ["---", "type: guide", "domain: code", "status: active", "program: agent-system", "author: <주소>", "created: 261220", "updated: 261220", "tags: [fanout, ladder]", "---", "",
+L = ["---", "type: guide", "domain: code", "status: active", "program: agent-system", "author: fanout", "created: 261220", "updated: 261220", "tags: [fanout, ladder]", "---", "",
      "# 이 일이면 이 칸 — 사다리 한 장", "",
      "> 🔴 이 문서는 `scripts/build_task_ladder.py` 가 만든다(손으로 고치지 마라). 원자료는 `Code/d260810_multivendor_audit_harness/generated/desk_tiers.tsv`.",
      "", "**쓰는 법:** 아래에서 내 일에 맞는 줄을 찾아 `--tier B?` 만 붙이면 된다. 칸(모델·노력)은 도구가 1번부터 골라 준다. 어느 칸인지 외울 필요 없다.", "",
