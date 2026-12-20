@@ -13,6 +13,11 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-20 (3) — 2.47.1 · 🔴 2.47.0 이 시작 단계에서 죽던 것 (`--confirm-long` 도움말의 `30%` · commoditydesk·homepage-design 신고)
+- 원인: 2.47.0 이 추가한 옵션 도움말에 `30% 아래` 라고 썼는데 argparse 는 `%` 를 서식 문자로 읽는다 — 새 파이썬(3.14)은 옵션을 등록하는 순간 `badly formed help string` 으로 죽고, 3.9 는 `--help` 에서만 죽었다. 고침: `30%%`.
+- **왜 못 잡았나**: 내 시험이 3.9(시스템 python3) 로만 돌았고 `--help` 를 그려 보지 않았다. 이제 자체 시험이 `--help` 를 실제로 그린다(457개 단언). 3.14 로 `--help`·실호출 확인.
+- 시행일·동작은 2.47.0 과 같다.
+
 ## 2026-12-20 (2) — 2.47.0 · 규칙을 문서가 아니라 도구가 지키게 한다 (사용자 지시 · team-infra 전달 `261220_team-infra-to-wiring_rules-in-tool`)
 - 새 `src/guards.py`(자체 시험 23개) + `fanout.py` 연결. 여섯 가지: ① 사다리 자리 없음 거부(`--no-ladder "사유"` 면 통과 · **시행 2026-12-22**, 그 전 경고 · `limits.json guards.ladder_enforce_from`) ② 쓰기 시키는데 readonly 모드면 시작 전 정지(`--expect-file` 확정, 프롬프트 문장은 간단 탐지) ③ max/xhigh+2만자↑ 「나눠 부르라」·잔량<30% 면 `--confirm-long` 요구 ④ 시작 줄에 계정(로그인 방식)·잔량(이메일 안 찍음) ⑤ 실패 시 README 「뭔가 이상할 때」 표에서 같은 증상 줄을 찾아 대응 즉시 출력 ⑥ `--stage research|write|critic|defense`(대장에 `stage`·`no_ladder` 남김, 비집필 단계에 `--expect-file` 거절).
 - QUICKSTART 맨 위에 「도구가 막는 것」 표. README 이상할 때 표에 agy 자격 실패 행.

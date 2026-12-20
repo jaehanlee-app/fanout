@@ -3654,6 +3654,16 @@ def _self_test_body() -> None:
         and "same" in inspect.getsource(main), "--prefer·--seat-mode same 이 select 에 안 이어진다"
 
     vendors._self_test()
+    # 🔴 261220 `--help` 가 `%` 뒤 한글 때문에 ValueError 로 죽었다(homepage-design 신고) — 도움말이 그려져야 한다
+    import contextlib as _cl, io as _io
+    from unittest import mock as _mk
+    _buf = _io.StringIO()
+    with _mk.patch.object(sys, "argv", ["fanout", "--help"]), _cl.redirect_stdout(_buf):
+        try:
+            main()
+        except SystemExit as _ex:
+            assert _ex.code in (0, None), _ex.code
+    assert "--confirm-long" in _buf.getvalue() and "--no-ladder" in _buf.getvalue(), "--help 가 새 옵션을 못 그렸다"
     import guards as _gd
     print(f"guards 자체 시험 통과 ✅ ({_gd._self_test()}개 단언)")
     # ⚠️ 260825 — **개수를 손으로 적지 않는다.** 하드코딩이 이미 어긋나 있었다
@@ -3835,7 +3845,7 @@ def main() -> int:
     p.add_argument("--no-ladder", metavar="사유", default=None,
                    help="🔒 261220 — 사다리 자리(--level/--rank/--tier) 없이 부르는 사유 한 줄. **이게 없으면 시행일(2026-12-22) 뒤 거부한다**(그 전엔 경고).")
     p.add_argument("--confirm-long", action="store_true",
-                   help="🔒 큰 프롬프트(2만자↑)를 xhigh/max 로 부르는데 잔량이 30% 아래일 때 그래도 부른다는 확인")
+                   help="🔒 큰 프롬프트(2만자↑)를 xhigh/max 로 부르는데 잔량이 30%% 아래일 때 그래도 부른다는 확인")
     p.add_argument("--stage", choices=["research", "write", "critic", "defense"], default=None,
                    help="🔒 이 호출의 단계(조사·집필·비판·변호) — 대장에 남는다. write 가 아닌 단계에서 --expect-file 로 파일을 만들라 하면 거절한다")
     p.add_argument("--rank", type=int, metavar="N", default=None,
@@ -3994,6 +4004,7 @@ def main() -> int:
         p.error(_e)
     _gs, _gm = _g.ladder_gate(args)
     if _gs == "reject":
+        _g.log_reject("ladder", getattr(args, "caller", None))
         p.error(_gm)
     elif _gs == "warn":
         print(f"  ⚠️ {_gm}")

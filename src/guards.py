@@ -49,6 +49,18 @@ def ladder_gate(args, today: datetime.date | None = None, limits: dict | None = 
     return "warn", f"사다리 자리(--level/--rank)를 안 줬다 — {left}일 뒤({start.isoformat()})부터 **거부**한다. {how}"
 
 
+def log_reject(kind: str, caller: str | None) -> None:
+    """거부된 호출은 대장에 안 남는다(시작 전에 멈춘다) — 따로 한 줄 남겨 「누가 아직 걸리나」를 센다."""
+    try:
+        path = pathlib.Path.home() / ".brain_runs" / "guard_rejects.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                                 "kind": kind, "caller": caller}, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
 # 2 ───────────────────────────────────────────────────────────────────────────
 _NEG = re.compile(r"하지 ?마|말고|말라|금지|않는다|않도록|안 ?써|쓰지|저장하지|만들지|read-?only|읽기 ?전용")
 _WRITE = re.compile(
