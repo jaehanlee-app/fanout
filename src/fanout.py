@@ -4048,6 +4048,12 @@ def main() -> int:
     _e = _g.stage_check(args.stage, args.expect_file, mode)
     if _e:
         _gerr("stage", _e)
+    _e = None if os.environ.get("FANOUT_SELFTEST") == "1" else _g.label_only(args.level, args.rank, args.model, args.tier, args.vendor)   # 자체 시험은 라벨뿐 경고 경로를 쓴다
+    if _e:
+        _gerr("label", _e)
+    _e = _g.grok_read_conflict(picked, mode, prompt)
+    if _e:
+        _gerr("grok_read", _e)
     if not args.smoke:
         _ps, _pm = _g.plan_gate(args)
         if _ps == "reject":

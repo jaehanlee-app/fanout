@@ -308,6 +308,55 @@ def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py
     return "복붙할 명령(실행 안 함):\n  " + " \\\n    ".join(cmd) + "\n\n" + "\n".join("  · " + w for w in why)
 
 
+# 10───────────────────────────────────────────────────────────────────────────
+# 261221 team-infra — `--vendor codex,agy,grok --level=+2` 로 불렀더니 세 벤더 모두 설정 기본값(terra medium·hydrogen low·grok-4.6 low)으로 돌았다.
+# 레벨은 라벨뿐인데 경고가 **끝에** 나와 돈·시간을 쓴 뒤였다 → 시작 전에 멈춘다.
+def _level_cells(level) -> list:
+    """desk_tiers.tsv 에서 그 레벨의 칸 이름들(최대 8개). 못 읽으면 빈 목록."""
+    try:
+        import csv
+        n = int(str(level).strip())
+        tsv = pathlib.Path(__file__).resolve().parents[2] / "d260810_multivendor_audit_harness" / "generated" / "desk_tiers.tsv"
+        out = []
+        with open(tsv, encoding="utf-8") as fh:
+            for r in csv.DictReader(fh, delimiter="\t"):
+                try:
+                    if int((r.get("level") or "x").replace("+", "")) == n:
+                        out.append(r["cell"])
+                except ValueError:
+                    continue
+        return out[:8]
+    except Exception:
+        return []
+
+
+def label_only(level, rank, model, tier, vendor_arg) -> str | None:
+    """`--level`·`--rank` 만 주고 칸(`--tier`) 도 모델(`--model`)도 안 줬는데 벤더를 직접 지정했으면 사유 문장."""
+    if level is None and rank is None:
+        return None
+    if model or tier or not (vendor_arg or "").strip() or (vendor_arg or "").strip() == "all":
+        return None
+    cells = _level_cells(level) if level is not None else []
+    tail = f" 레벨 {level} 의 칸: {' · '.join(cells)}." if cells else ""
+    return (f"`--level`·`--rank` 는 라벨뿐이다 — `--vendor {vendor_arg}` 만 주면 모델·노력이 설정 기본값으로 돌아 사다리 칸과 달라진다(돈·시간이 그 뒤에 든다). "
+            f"칸대로 부르려면 `--tier B?` 로 부르거나, `--model`·`--effort` 를 칸 그대로 같이 줘라.{tail}")
+
+
+_READ_VERB = re.compile(r"read_file|읽어|읽고|읽은 ?뒤|열어|파일을 ?(읽|열|확인)|cat |open\(")
+_PATH_TOK = re.compile(r"[\w./~-]+\.(md|py|json|jsonl|txt|csv|tsv|ya?ml|html|toml|sh)\b|(?:^|\s)(~|\.{1,2})?/[\w.-]+/[\w./-]+")
+
+
+def grok_read_conflict(vendors, mode, prompt) -> str | None:
+    """grok 읽기 전용(`readonly`)은 파일 접근이 없다 — 프롬프트가 파일을 읽으라 하면 `read_file` 승인 대기로 0자 취소된다(261221 team-infra 실측)."""
+    if "grok" not in (vendors or []) or (mode or "") != "readonly":
+        return None
+    p = prompt or ""
+    if _READ_VERB.search(p) and _PATH_TOK.search(p):
+        return ("grok 읽기 전용(`--write-mode readonly`)은 파일을 못 읽는다 — 프롬프트가 파일을 읽으라 하면 `read_file` 승인을 기다리다 0자로 취소된다. "
+                "파일을 읽히려면 `--write-mode readonly-project --project-dir <폴더>` 로 부르거나, 내용을 프롬프트에 직접 넣어라.")
+    return None
+
+
 # 8 ───────────────────────────────────────────────────────────────────────────
 # 정상 호출은 「결과 + 한도 한 줄」만 보이게 — 늘 같은 안내는 접는다. 경고(⚠️)·오류·🧭·🪑·표는 그대로 나온다. `--verbose` 면 전부.
 QUIET_PATTERNS = [
@@ -567,6 +616,10 @@ def _self_test() -> int:
     assert len(real) >= 5, "README 표를 못 읽었다"; n += 1
     assert stage_check("write", ["a"]) is None and stage_check("critic", ["a"]) and stage_check("bad") and stage_check(None, ["a"]) is None; n += 1
     pl = plan("논문 5편을 조사해서 비교하라", "proj:x")
+    assert label_only("2", None, None, None, "codex,agy") and label_only(None, 1, None, None, "codex")
+    assert not label_only("2", None, "gpt-6.2-sol", None, "codex") and not label_only("2", None, None, "B2", "codex") and not label_only(None, None, None, None, "codex") and not label_only("2", None, None, None, None); n += 1
+    assert grok_read_conflict(["grok"], "readonly", "README.md 파일을 읽고 요약하라") and grok_read_conflict(["grok"], "readonly", "src/x.py 를 read_file 로 열어라")
+    assert not grok_read_conflict(["grok"], "readonly-project", "README.md 를 읽고 요약하라") and not grok_read_conflict(["codex"], "readonly", "README.md 를 읽고") and not grok_read_conflict(["grok"], "readonly", "한 줄 요약해 줘"); n += 1
     assert "--vendor agy" in plan("웹 시제품을 만들어 브라우저로 확인", "proj:x") and "--vendor grok" in plan("X 원문 최신 반응 발견", "proj:x"); n += 1
     assert "--tier B2" in pl and "--stage research" in pl and "--write-mode readonly" in pl and "--caller proj:x" in pl; n += 1
     pl = plan("결과를 report.md 로 저장하라", None)

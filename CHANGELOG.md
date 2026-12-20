@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-21 (1) — 2.51.2 · 시작 전에 막는다 2가지(team-infra 261221): ① `--vendor X` 만 주고 `--level`·`--rank` 를 주면(칸·모델 없이) 라벨뿐이라 설정 기본값으로 돌았다 — 이제 시작 전에 거부하고 그 레벨의 칸 이름을 알려 준다 ② grok `readonly` 에서 파일을 읽으라는 프롬프트는 `read_file` 승인 대기로 0자 취소됐다(재현) — 시작 전에 거부, `readonly-project --project-dir` 안내(그 방식은 실호출 통과)
+
 ## 2026-12-20 (15) — 2.51.1 · 후보 두 칸 과업 맞대결(합성 12건·$4.69·한 파일 `guards.py` 변이/명세): 막힌 오류 진단 agy neon medium 6/6 vs codex astra max 6/6(비용 −30%) → neon 확정 · 병합용 작은 패치 codex astra high 6/6 vs claude opus-5-5 high 4/5 → **astra 로 교체**(claude 칸 폐기)
 
 ## 2026-12-20 (14) — 2.51.0 · 네 벤더가 모두 쓰이게 1단계: `config/routes.json` 「기능으로 고르는 칸」 5개(웹 UI→agy · X 최신 반응→grok · 표·수식 편집→claude · 막힌 오류 진단→agy · 병합용 작은 패치→claude) — `--plan` 이 권하고 `LADDER_BY_TASK.md` 에 실린다. 사다리(desk_tiers)는 건드리지 않았다(감사팀 몫) · 후보 칸은 다음 relevel 에서 비교 · 세 벤더 실호출 통과

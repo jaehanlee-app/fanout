@@ -83,7 +83,7 @@ python3 src/fanout.py --caller "<내 주소>" --tier B1 --stage research -p "바
 - [ ] 조사(`--stage research`), 집필(`--stage write`), 비판(`--stage critic`), 변호(`--stage defense`)를 따로 불렀나? 집필 모델과 생각의 깊이는 직접 고른다. 집필마다 비판을 따로 부르고 글 속 숫자는 계산용 프로그램으로 다시 계산한다.
 - [ ] 큰 일을 나눴나? 요청 글(프롬프트)이 2만 자를 넘으면 쪼갠다. **결과가 길 것 같아도(약 만 자 이상) 목차별로 나눠 부른다.** `max`는 한 호출에 길게 시키는 데 쓰지 말고 꼭 필요한 짧은 한 단계에만 쓴다. `max` 한 번에 5시간 한도의 3분의 1을 쓴 사고가 있었다. 2만 자 초과에 `xhigh`나 `max`를 쓰면 경고가 뜬다. 이때 잔량이 30% 미만이면 `--confirm-long`이 있어야 한다.
 - [ ] 파일을 쓰게 할 때 `isolated` 또는 `project`를 골랐나? `readonly`와 `readonly-project`는 읽기만 한다. 읽기 전용에서 `--expect-file`이나 파일로 저장하라는 요청을 주면 시작 전에 멈춘다. `--expect-file`은 집필 단계(`--stage write`)에만 붙인다.
-- [ ] `--tier B?` 또는 `--level L --rank N`을 붙였나? 사다리에 없는 모델에만 `--no-ladder "사유"`를 붙인다. 칸을 정하지 않으면 호출을 거부한다.
+- [ ] `--tier B?` 또는 `--level L --rank N`을 붙였나? 사다리에 없는 모델에만 `--no-ladder "사유"`를 붙인다. `--vendor`로 직접 부르면서 `--level`·`--rank`만 주면 시작 전에 거부된다(라벨뿐이라 모델·노력이 기본값으로 돈다) — `--tier B?`를 쓰거나 `--model`·`--effort`를 같이 준다. 칸을 정하지 않으면 호출을 거부한다.
 - [ ] 요청 글(프롬프트) 파일의 맨 앞 `---` 줄을 뺐나?
 - [ ] 실패했나? 짐작하지 말고 `--version`과 아래 표부터 본다.
 
@@ -131,6 +131,7 @@ python3 src/fanout.py --caller "<내 주소>" --tier B1 --stage research -p "바
 | 기존 폴더의 파일을 고치거나 만든다. | `--write-mode project --project-dir <폴더>` | 지정한 폴더에 파일이 남는다. |
 
 - 웹 조사는 `--web --write-mode isolated`로 부른다. codex가 인터넷 API나 주소에 접속하려면 `isolated` 또는 `project`에 `--allow-net`을 붙인다.
+- grok은 `readonly`에서 파일을 읽지 못한다(읽으라는 요청이면 시작 전에 거부). 파일을 읽히려면 `readonly-project --project-dir <폴더>`.
 - agy는 `project`를 쓸 수 없다. codex는 `readonly-project`와 `--allow-net`을 함께 쓸 수 없다.
 - 파일을 고치고 커밋(변경 기록 남기기)까지 시키려면 `project`에 `--expect-commit`을 붙인다. git 워크트리에서는 `--expect-commit`을 빼고 호출 뒤 직접 `git -C <워크트리> commit`을 한다.
 - 집필에서 파일을 쓰게 할 때 `--expect-file <파일명>`을 붙인다. 파일이 없으면 실패한다. 이 옵션이 없으면 파일을 못 써도 성공할 수 있다. 조사·비판·변호 단계에서 이 옵션을 붙이면 시작 전에 거절된다.
