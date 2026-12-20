@@ -118,7 +118,8 @@
     "cancelled_vendors": {
       "grok": "구독 해지됨(261220 grok.com 에서 구독 없음 확인) — 부르지 않는다"
     },
-    "plan_required_from": "2026-12-29",
-    "_plan_근거": "team-infra 261220 결정: 통과표·실패확인 필수는 12/29, 사다리 자리(ladder_enforce_from)는 12/22 그대로"
+    "plan_required_from": null,
+    "_plan_근거": "team-infra 261220(사용자 정정): 통과표 의무는 철회 — 기본 꺼짐(null). 실패 재호출 확인은 fix_required_from, 사다리 자리는 ladder_enforce_from(12/22)",
+    "fix_required_from": "2026-12-29"
   }
 }

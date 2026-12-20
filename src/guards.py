@@ -123,8 +123,13 @@ def codex_login_kind(binary: str | None) -> str | None:
         return None
     import subprocess
     try:
-        _r = subprocess.run([binary, "login", "status"], capture_output=True, text=True, timeout=8)
-        out = ((_r.stdout or "") + "\n" + (_r.stderr or "")).strip().splitlines()
+        import os, vendors
+        env = dict(os.environ)
+        _h = vendors._sandbox_codex_home("codex", env)       # 샌드박스면 쓸 수 있는 CODEX_HOME 그림자(없으면 None)
+        if _h:
+            env["CODEX_HOME"] = _h
+        _r = subprocess.run([binary, "login", "status"], capture_output=True, text=True, timeout=8, env=env)
+        out = [l for l in ((_r.stdout or "") + "\n" + (_r.stderr or "")).strip().splitlines() if "logged in" in l.lower() or "not logged" in l.lower()]
     except Exception:
         return None
     if not out:
@@ -330,6 +335,8 @@ def plan_gate(args, today=None, limits=None, base=None):
     if os.environ.get("FANOUT_SELFTEST") == "1" and base is None:
         return "ok", None
     lim = _limits() if limits is None else limits
+    if not lim.get("plan_required_from"):          # 261220 철회 — 기본 꺼짐
+        return "ok", None
     h = getattr(args, "plan_ticket", None)
     pf = getattr(args, "plan_file", None)
     if not h and pf:
@@ -381,7 +388,7 @@ def fix_gate(caller, acked, today=None, limits=None, base=None, table=None):
         return "ok", None
     lim = _limits() if limits is None else limits
     today = today or datetime.date.today()
-    if today < datetime.date.fromisoformat(lim.get("plan_required_from") or DEFAULT_PLAN_FROM):
+    if today < datetime.date.fromisoformat(lim.get("fix_required_from") or DEFAULT_PLAN_FROM):
         return "ok", None
     path = _fail_path(base)
     try:
@@ -424,6 +431,41 @@ def known_failures(ledger_path, since: str, table=None):
             if r["ts"][:10] >= since:
                 rj[r.get("caller") or "(없음)"] += 1
     return {"calls": tot, "failed": sum(byc.values()), "by_kind": dict(byk), "top_failed": byc.most_common(5), "start_rejects": sum(rj.values()), "top_rejects": rj.most_common(5)}
+
+
+# 10 ──────────────────────────────────────────────────────────────────────────
+# 261220 사용자: 「+3 이상은 실패 비용이 어마어마하다 — 중간 기록을 디폴트로」. 레벨 +3 이상(또는 B5~B7 등급)이면 기본으로 켠다. 끄려면 `--no-checkpoint "사유"`.
+CHECKPOINT_FILE = "CHECKPOINT.md"
+CHECKPOINT_TEXT = (
+    "\n\n---\n[진행 기록 규칙 — 반드시 지켜라]\n"
+    "이 일은 중간에 끊기면 손실이 크다. 단계(조사·정리·검토 등)가 하나 끝날 때마다 **현재 작업 폴더의 `CHECKPOINT.md`** 에 "
+    "한 줄씩 덧붙여라(덮어쓰지 마라): `<시각> · 끝낸 일 · 다음에 할 일 · 아직 모르는 것`. "
+    "끝날 때도 마지막 줄에 `완료` 라고 적어라. 이 파일 하나는 쓰도록 허락되어 있다.\n")
+
+
+def checkpoint_needed(args) -> bool:
+    """레벨 +3 이상이거나 등급 B5~B7 이면 참. `--no-checkpoint` 가 있으면 거짓."""
+    if (getattr(args, "no_checkpoint", None) or "").strip():
+        return False
+    try:
+        lv = int(str(getattr(args, "level", None)).strip()) if getattr(args, "level", None) is not None else None
+    except ValueError:
+        lv = None
+    if lv is not None and lv >= 3:
+        return True
+    t = (getattr(args, "tier", None) or "").upper()
+    return t in ("B5", "B6", "B7")
+
+
+def checkpoint_paths(out_dir, vendors, mode, work_dir=None):
+    """호출이 끝난 뒤 기록 파일이 있을 만한 경로들(있는 것만)."""
+    found = []
+    for v in vendors:
+        cands = [pathlib.Path(out_dir or "") / "files" / v / CHECKPOINT_FILE] if mode == "isolated" else []
+        if work_dir:
+            cands.append(pathlib.Path(work_dir) / CHECKPOINT_FILE)
+        found += [str(c) for c in cands if c.is_file()]
+    return found
 
 
 def _self_test() -> int:
@@ -480,7 +522,7 @@ def _self_test() -> int:
     assert not check_ticket(h, "proj:a", tb, now=1e12)[0]; n += 1
     hf = issue_ticket("proj:a", "x", "B1", "write", fixed=True, base=tb)
     assert check_ticket(hf, "proj:a", tb, now=1e12)[0]; n += 1
-    pl = {"plan_required_from": "2026-12-22"}
+    pl = {"plan_required_from": "2026-12-22", "fix_required_from": "2026-12-22"}
     a = NS2(plan_ticket=None, plan_file=None, caller="proj:a")
     assert plan_gate(a, datetime.date(2026, 12, 21), pl, tb)[0] == "warn" and plan_gate(a, datetime.date(2026, 12, 22), pl, tb)[0] == "reject"; n += 1
     assert plan_gate(NS2(plan_ticket=h, plan_file=None, caller="proj:a"), datetime.date(2027, 1, 1), pl, tb)[0] == "ok"; n += 1
@@ -494,6 +536,12 @@ def _self_test() -> int:
     assert fix_gate("proj:a", [], d0, pl, tb, tbl)[0] == "reject" and fix_gate("proj:a", [1], d0, pl, tb, tbl)[0] == "ok"; n += 1
     assert fix_gate("proj:b", [], d0, pl, tb, tbl)[0] == "ok" and fix_gate("proj:a", [], datetime.date(2026, 12, 21), pl, tb, tbl)[0] == "ok"; n += 1
     assert fix_gate("proj:a", [], datetime.date(2026, 12, 24), pl, tb, tbl)[0] == "ok"; n += 1
+    assert plan_gate(NS2(plan_ticket=None, plan_file=None, caller="proj:a"), datetime.date(2027, 1, 1), {"plan_required_from": None}, tb) == ("ok", None); n += 1
+    assert checkpoint_needed(NS(level="3", tier=None, no_checkpoint=None)) and checkpoint_needed(NS(level=4, tier=None, no_checkpoint=None)); n += 1
+    assert checkpoint_needed(NS(level=None, tier="B5", no_checkpoint=None)) and checkpoint_needed(NS(level=None, tier="B7", no_checkpoint=None)); n += 1
+    assert not checkpoint_needed(NS(level="2", tier=None, no_checkpoint=None)) and not checkpoint_needed(NS(level=None, tier="B4", no_checkpoint=None)) and not checkpoint_needed(NS(level=None, tier=None, no_checkpoint=None)); n += 1
+    assert not checkpoint_needed(NS(level="3", tier=None, no_checkpoint="짧은 시험")) and checkpoint_needed(NS(level="3", tier=None, no_checkpoint="  ")); n += 1
+    assert "CHECKPOINT.md" in CHECKPOINT_TEXT and "덮어쓰지" in CHECKPOINT_TEXT; n += 1
     return n
 
 

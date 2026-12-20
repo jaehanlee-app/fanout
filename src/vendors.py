@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import pathlib
 import re
 import platform
@@ -631,7 +632,47 @@ def scrubbed_env(vendor: str, passed: tuple = ()) -> tuple[dict, list]:
             dropped.append(k)
             continue
         env[k] = v
+    _home = _sandbox_codex_home(vendor, env)
+    if _home:
+        env["CODEX_HOME"] = _home
     return env, sorted(dropped)
+
+
+def _can_write_dir(d) -> bool:
+    """실제로 써 본다(권한 비트만 봐서는 샌드박스를 모른다)."""
+    try:
+        d = pathlib.Path(d)
+        d.mkdir(parents=True, exist_ok=True)
+        t = d / f".w.{os.getpid()}"
+        t.write_text("", encoding="utf-8")
+        t.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def _sandbox_codex_home(vendor: str, env: dict):
+    """🆕 261220 코덱스 상주 직원 — 직원 샌드박스(workspaceWrite)는 `~/.codex` 에 못 써서 하위 codex 가
+    `could not create PATH aliases: Operation not permitted` 로 매번 죽었다. 못 쓰면 **쓸 수 있는 폴더에 CODEX_HOME 그림자**를 만들고
+    자격 파일(auth.json)·설정(config.toml)은 **심볼릭 링크**로만 잇는다(내용을 읽거나 복사하지 않는다 — 읽는 건 codex 자신이다).
+    쓸 수 있으면 None(평소와 같다)."""
+    if vendor != "codex":
+        return None
+    src = pathlib.Path(env.get("CODEX_HOME") or os.path.expanduser("~/.codex"))
+    if _can_write_dir(src):
+        return None
+    base = pathlib.Path(env.get("BRAIN_RUN_BASE") or os.environ.get("BRAIN_RUN_BASE") or tempfile.gettempdir()) / "codex_home"
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        for name in ("auth.json", "config.toml"):
+            link = base / name
+            if (src / name).exists() and not link.exists():
+                link.symlink_to(src / name)
+        if _can_write_dir(base):
+            return str(base)
+    except OSError:
+        pass
+    return None
 
 
 _REDACT_PAIRS = None
@@ -909,7 +950,7 @@ def build_command(vendor, prompt, model=None, effort=None, cwd=None, no_tools=Fa
                 "codex: --allow-net 은 읽기 전용 샌드박스에서 안 된다 "
                 "(`network_access` 는 workspace-write 전용이다). "
                 "쓰기가 필요 없다면 --write-mode isolated 를, 프로젝트 안에서 써야 하면 "
-                "--write-mode project 를 쓴다. 📖 README.md §「샌드박스 네트워크」")
+                "--write-mode project 를 쓴다. 📖 docs/REFERENCE.md §「샌드박스 네트워크」")
         if net and "sandbox_workspace_write.network_access=true" not in cmd:
             # 🔴 261112 — 「요청했는데 명령줄엔 없다」를 조용히 통과시키면 가짜 성공이다.
             raise ValueError("codex: --allow-net 인데 명령줄에 network_access 가 안 붙었다 — 조용히 무시하지 않는다")
@@ -1171,7 +1212,7 @@ def _security_self_test():
     with mock.patch.dict(os.environ, values, clear=True):
         for vendor, keys in VENDOR_AUTH_ENV.items():
             env, dropped = scrubbed_env(vendor)
-            assert set(env) == set(keys) | {"PUBLIC_URL"}
+            assert set(env) - {"CODEX_HOME"} == set(keys) | {"PUBLIC_URL"}      # 샌드박스면 CODEX_HOME 그림자가 얹힌다(261220)
         mimo_env = vendor_env("mimo")
         assert mimo_env["ANTHROPIC_API_KEY"] == "mimo-synthetic-value-123"
         assert set(mimo_env) == {"PUBLIC_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"}

@@ -113,7 +113,7 @@ def main() -> int:
                 for a, b, c in _re.findall(r"^## (\d{4})-(\d{2})-(\d{2})", _cl, _re.M)]
     ch_dates += _re.findall(r"^## (26\d{4})", _cl, _re.M)
     ch_last = max(ch_dates, default="")
-    rd = _re.findall(r"완료 \((\d{6})", read("README.md"))
+    rd = _re.findall(r"완료 \((\d{6})", read("docs/REFERENCE.md"))
     rd_last = max(rd, default="")
     if ch_last and rd_last:
         need(rd_last >= ch_last,
@@ -129,7 +129,7 @@ def main() -> int:
     # **README 표가 낡으면 읽는 사람이 틀린 것을 본다.** 그래서 대조한다.
     import json as _json
     _md = _json.loads((ROOT / "config" / "models.json").read_text(encoding="utf-8"))
-    _rm = read("README.md")
+    _rm = read("docs/REFERENCE.md")
     _miss, _bad = [], []
     for _v, _e in (_md.get("vendors") or {}).items():
         for _m, _x in (_e.get("models") or {}).items():

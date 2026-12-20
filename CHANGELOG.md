@@ -13,6 +13,11 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-20 (9) — 2.49.2 · 통과표 철회(기본 꺼짐) · +3 이상 중간 기록 기본 · 샌드박스 직원(코덱스 상주)도 fanout 이 돈다 (team-infra `rewrite-docs`·`amend`·`codex-staff-fanout`)
+- `--no-checkpoint 사유`: 레벨 +3 이상(또는 B5~B7)은 기본으로 `CHECKPOINT.md` 진행 기록을 켠다(readonly → isolated 로 바꿔 기록 파일 하나를 쓰게 · 끝나면 경로 출력).
+- 샌드박스(workspaceWrite)에서: 작업 폴더·대장은 `$TMPDIR/brain_runs` 로 물러나며 한 번만 알린다(`BRAIN_RUN_BASE` 로 지정 가능 · `scripts/ledger_merge.py` 로 본 대장에 합침) · 하위 codex 의 `~/.codex` 쓰기가 막히면 `CODEX_HOME` 그림자(auth.json·config.toml 은 심볼릭 링크만)로 돈다 · `Operation not permitted` 는 「샌드박스」 종류로 분류해 재시도하지 않는다. `sandbox-exec` 로 직원 샌드박스를 흉내 내 자체 시험·실호출 확인.
+- 시험: guards 46 · fanout 457 · vendors 91(정상·샌드박스 두 환경).
+
 ## 2026-12-20 (8) — 2.49.1 · 통과표 필수 12/29 로 (team-infra 결정) · 예약 보고 스크립트
 - `guards.plan_required_from` 12/29 (사다리 자리 12/22 는 그대로). 통과표 경고도 `guard_rejects.jsonl`(kind=plan_warn)에 남겨 12/28 에 「표 없는 호출자 수」를 센다.
 - `scripts/ladder_report.py`(12/22 사다리 거부 호출자 · 12/28 통과표 없는 호출자 · 월요일 주간 실패 측정) + launchd plist `com.brain.wiring-guard-report`(매일 08:00, 해당일이 아니면 아무것도 안 함).

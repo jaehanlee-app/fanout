@@ -476,7 +476,7 @@ def ledger_path() -> pathlib.Path:
 
 ERR_KINDS = (
     # 🔴 261009 tfm-frontier — grok read-only 가 Docker 소켓 심볼릭 때문에 **시작을 거부**했는데 「실패」로만 찍혀 한도·장애로 오진됐다
-    ("샌드박스", ("could not apply the", "refusing to start with its protections", "sandbox could not be applied",
+    ("샌드박스", ("operation not permitted", "could not create path aliases", "could not apply the", "refusing to start with its protections", "sandbox could not be applied",
                  "커널 샌드박스를 못 세웠다")),
     ("마감초과", ("벽시계 상한",)),
     ("타임아웃", ("타임아웃",)),
@@ -3702,6 +3702,9 @@ def _self_test_body() -> None:
 # 자리는 `$HOME/.brain_runs/` 다 — **기기 무관**(경로를 박지 않는다)이고, 볼트 밖이라
 # 그래프에 쓰레기 파일이 안 생기며, 샌드박스가 형제 폴더를 막는 영역이다.
 # `BRAIN_RUN_BASE` 로 덮어쓸 수 있다(기기마다 디스크 사정이 다를 때).
+_RUN_BASE_CACHE = None
+
+
 def run_base() -> pathlib.Path:
     """격리 폴더의 부모. ⚠️ 기기 종속 경로를 박지 않는다 — 조회한다.
 
@@ -3716,8 +3719,11 @@ def run_base() -> pathlib.Path:
     ⚠️ 물러난 자리(`$TMPDIR`)는 `grok`·`agy` 샌드박스가 못 막는 곳이다 —
     그래서 **경고를 찍는다.** 조용히 물러나면 260828 문제가 되돌아온다.
     """
+    global _RUN_BASE_CACHE
     env = os.environ.get("BRAIN_RUN_BASE")
     prefer = pathlib.Path(env).expanduser() if env else pathlib.Path.home() / ".brain_runs"
+    if _RUN_BASE_CACHE and _RUN_BASE_CACHE[0] == str(prefer):
+        return _RUN_BASE_CACHE[1]
     try:
         prefer.mkdir(parents=True, exist_ok=True)
         # 🔴 260923 `<주소>` — **병렬 호출 230건 중 1건이 임시 대장으로 샜다.**
@@ -3730,15 +3736,16 @@ def run_base() -> pathlib.Path:
             probe.unlink()
         except FileNotFoundError:
             pass
+        _RUN_BASE_CACHE = (str(prefer), prefer)
         return prefer
     except OSError:
         pass
     fallback = pathlib.Path(tempfile.gettempdir()) / "brain_runs"
     fallback.mkdir(parents=True, exist_ok=True)
-    print(f"  ⚠️ 작업 폴더 기본 자리({prefer})에 못 쓴다 — {fallback} 로 물러난다.\n"
-          f"     🔴 이 자리는 grok·agy 샌드박스가 **못 막는 곳**이다(260828). "
-          f"동시에 여럿을 돌리면 서로의 작업 폴더에 닿을 수 있다.\n"
-          f"     쓸 수 있는 자리를 `BRAIN_RUN_BASE` 로 지정하는 편이 낫다.")
+    _RUN_BASE_CACHE = (str(prefer), fallback)
+    print(f"  🧱 샌드박스 안이다 — 작업 폴더·대장을 {fallback} 로 물러난다(기본 자리 {prefer} 는 못 쓴다). "
+          f"대장은 나중에 `python3 scripts/ledger_merge.py {fallback}/ledger.jsonl` 로 본 대장에 합친다. "
+          f"다른 자리를 쓰려면 `BRAIN_RUN_BASE`.", file=sys.stderr)
     return fallback
 
 
@@ -3863,6 +3870,8 @@ def main() -> int:
     p.add_argument("--plan-file", metavar="파일", default=None, help="통과표 해시가 든 파일 — 자동 스크립트용(`--plan-fixed` 로 받은 해시를 한 번 적어 둔다)")
     p.add_argument("--plan-fixed", action="store_true", help="`--plan` 과 함께: 만료 없는 통과표를 낸다(자동 스크립트가 한 번 받아 `--plan-file` 에 고정)")
     p.add_argument("--ack-fix", metavar="사례번호", default=None, help="오늘 같은 증상으로 실패했을 때, 그 사례의 대응을 따랐다는 표시(예: 3 또는 3,5)")
+    p.add_argument("--no-checkpoint", metavar="사유", default=None,
+                   help="레벨 +3 이상(또는 등급 B5~B7) 호출은 기본으로 중간 기록(CHECKPOINT.md)을 켠다 — 끄려면 사유 한 줄")
     p.add_argument("--no-ladder", metavar="사유", default=None,
                    help="🔒 261220 — 사다리 자리(--level/--rank/--tier) 없이 부르는 사유 한 줄. **이게 없으면 시행일(2026-12-22) 뒤 거부한다**(그 전엔 경고).")
     p.add_argument("--confirm-long", action="store_true",
@@ -4064,6 +4073,19 @@ def main() -> int:
     _e = _g.write_conflict(prompt, mode, args.expect_file)
     if _e:
         _gerr("write_conflict", _e)
+    _ckpt = _g.checkpoint_needed(args)
+    if _ckpt:
+        if mode == "readonly":
+            mode = "isolated"
+            print("  📝 +3 이상 호출은 중간 기록이 기본이다 — 기록 파일 하나를 쓰게 하려고 모드를 readonly → isolated 로 바꿨다"
+                  "(빈 임시 폴더에만 쓴다 · 프로젝트는 못 건드린다). 끄려면 --no-checkpoint \"사유\".")
+        elif mode == "readonly-project":
+            print("  ⚠️ +3 이상 호출은 중간 기록이 기본인데 readonly-project 는 기록 파일을 열 수 없다 — 기록 없이 부른다. "
+                  "끊기면 손실이 크면 isolated 로 부르거나 --no-checkpoint \"사유\" 로 알고 끈다.")
+            _ckpt = False
+        if _ckpt:
+            prompt = prompt + _g.CHECKPOINT_TEXT
+            print("  📝 진행 기록: 단계마다 CHECKPOINT.md 에 덧붙이게 했다(끝나면 경로를 알려 준다).")
     _qrows = {}
     if not os.environ.get("BRAIN_NO_QUOTA"):
         try:
@@ -4195,7 +4217,7 @@ def main() -> int:
             _nok, _nwhy = vendors.codex_net_probe()
             if not _nok:
                 p.error(f"codex --allow-net 이 실제로는 안 열린다 — {_nwhy}. "
-                        f"이 상태로 부르면 가짜 성공이 나온다. 📖 README.md §「샌드박스 네트워크」")
+                        f"이 상태로 부르면 가짜 성공이 나온다. 📖 docs/REFERENCE.md §「샌드박스 네트워크」")
             print(f"  🌐 codex 네트워크 카나리 통과: {_nwhy}")
         _already = [v for v in picked if vendors.NETWORK_DEFAULT.get(v)]
         if _already:
@@ -4349,7 +4371,7 @@ def main() -> int:
     if args.expect_file and mode in ("readonly", "readonly-project"):
         p.error(f"--expect-file 거절: --write-mode {mode} 는 파일을 못 쓴다. 쓰게 하려면 isolated(임시 폴더) 또는 "
                 f"project(--project-dir 안)를 준다.")
-    if mode in ("isolated", "project") and not args.expect_file and not args.expect_commit:
+    if mode in ("isolated", "project") and not args.expect_file and not args.expect_commit and not _ckpt:
         # 🆕 261114 audit 요청 ① — 막지는 않는다(질문만 하는 호출도 있다). 「못 썼다」도 성공으로 끝날 수 있음을 알린다.
         print(f"  ⚠️ 쓰기 모드({mode})인데 --expect-file 이 없다 — 파일을 못 써도 성공(exit 0)으로 끝난다. "
               f"파일을 시키면 --expect-file <이름> 을 준다.", file=sys.stderr, flush=True)
@@ -4417,6 +4439,13 @@ def main() -> int:
                 _dst = pathlib.Path(args.out) / "files" / r["vendor"]
                 shutil.copytree(_src, _dst, dirs_exist_ok=True)
                 print(f"  📁 {r['vendor']} 가 쓴 파일 → {_dst}")
+    if _ckpt:
+        _cps = _g.checkpoint_paths(args.out, picked, mode, _work_dir if mode != "isolated" else None)
+        if _cps:
+            for _cp in _cps:
+                print(f"  📝 중간 기록: {_cp}" + (" — 끊겼으면 이 기록을 다음 프롬프트에 붙여 이어서 하라" if any(r.get("error") for r in results) else ""))
+        else:
+            print("  📝 중간 기록 파일이 없다 — 벤더가 기록을 안 남겼다(일이 짧았거나 규칙을 안 따랐다).")
     _no_commit = args.expect_commit and _git_head(_work_dir) == _head_before
     _any_fail = False
     for r in results:
