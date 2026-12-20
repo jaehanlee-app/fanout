@@ -13,6 +13,9 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-20 (5) — README 「이상할 때」 agy 자격 실패 행에 복구 절차 (team-infra `261220_team-infra-to-wiring_agy-restored`)
+- agy 복구 확인(시험 호출 성공). 행에 logout→login→크롬 확인→본인 확인→status 절차 추가. 실패 자동 매칭(2.47.0)이 이 행을 바로 출력한다. 코드 변경 없음(2.47.2 그대로).
+
 ## 2026-12-20 (4) — 2.47.2 · grok 구독 해지 — 부르면 한 줄로 바로 멈춘다 (team-infra `261220_team-infra-to-wiring_grok-cancelled`)
 - `config/limits.json guards.cancelled_vendors` 에 grok 등록 → fanout 이 grok 을 고르면 「🛑 grok: 구독 해지됨」 한 줄 출력, 다른 벤더가 남으면 그것만 부르고 없으면 종료 2(재시도 없음). 다시 쓰게 되면 그 항목만 지운다.
 
