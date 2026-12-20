@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""도구가 규칙을 지키게 한다 — 「문서를 읽어라」 대신 부를 때 확인한다(사용자 261220 · <주소> 지시).
+
+사람이 README·사다리표·실패 사례를 안 읽어도 fanout 이 막거나 알려 준다. 여섯 가지:
+  1 ladder_gate     사다리 자리(--level/--rank/--tier) 없으면 거부 — `--no-ladder "사유"` 면 통과. 시행일 전에는 경고만.
+  2 write_conflict  파일을 쓰라는 호출이 readonly 모드면 시작 전에 멈춘다
+  3 long_call       max/xhigh + 큰 프롬프트면 「나눠 부르라」, 잔량 30% 아래면 `--confirm-long` 요구
+  4 account_line    시작 줄에 벤더 로그인 방식·잔량을 항상 찍는다(이메일·토큰은 안 찍는다)
+  5 match_failure   실패하면 README 「뭔가 이상할 때」 표에서 같은 증상 줄을 찾아 대응을 바로 낸다
+  6 stage_check     `--stage research|write|critic|defense` — 집필이 아닌 단계에 파일 쓰기를 얹지 못하게
+외부 호출 없음(4 의 `codex login status` 만 로컬 명령). 판정은 전부 순수 함수라 시험이 쉽다.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import pathlib
+import re
+
+HERE = pathlib.Path(__file__).resolve().parent
+STAGES = ("research", "write", "critic", "defense")
+DEFAULT_ENFORCE_FROM = "2026-12-22"      # 거부 시행일 — 이 날 0시부터. 그 전엔 경고(남은 일수 표시). limits.json `guards.ladder_enforce_from`
+LONG_PROMPT_CHARS = 20000
+LOW_REMAINING = 0.30
+
+
+def _limits() -> dict:
+    try:
+        return json.loads((HERE.parent / "config" / "limits.json").read_text(encoding="utf-8")).get("guards", {}) or {}
+    except Exception:
+        return {}
+
+
+# 1 ───────────────────────────────────────────────────────────────────────────
+def ladder_gate(args, today: datetime.date | None = None, limits: dict | None = None):
+    """(상태, 메시지). 상태: ok | warn | reject."""
+    if getattr(args, "tier", None) or getattr(args, "level", None) is not None or getattr(args, "rank", None) is not None:
+        return "ok", None
+    if (getattr(args, "no_ladder", None) or "").strip():
+        return "ok", None
+    lim = _limits() if limits is None else limits
+    start = datetime.date.fromisoformat(lim.get("ladder_enforce_from") or DEFAULT_ENFORCE_FROM)
+    today = today or datetime.date.today()
+    how = ("어느 칸으로 부른 것인지 `--level -1 --rank 2` 처럼 붙여라(사다리표 `Code/d260810_multivendor_audit_harness/generated/LADDER.md`). "
+           "사다리 밖 호출이면 `--no-ladder \"사유 한 줄\"`.")
+    if today >= start:
+        return "reject", f"사다리 자리(--level/--rank/--tier)가 없다 — 대장에서 레벨을 가를 수 없어 거부한다. {how}"
+    left = (start - today).days
+    return "warn", f"사다리 자리(--level/--rank)를 안 줬다 — {left}일 뒤({start.isoformat()})부터 **거부**한다. {how}"
+
+
+# 2 ───────────────────────────────────────────────────────────────────────────
+_NEG = re.compile(r"하지 ?마|말고|말라|금지|않는다|않도록|안 ?써|쓰지|저장하지|만들지|read-?only|읽기 ?전용")
+_WRITE = re.compile(
+    r"(저장하라|저장해라|저장해 ?줘|저장할 것|파일로 ?(써|저장|만들|작성)|파일을 ?(만들|써|작성)|\S+\.(md|json|txt|csv|py|html)\s*(로|에|을|를)\s*(써|저장|만들|작성)"
+    r"|write (it |the \w+ )?(to|into) |save (it |the \w+ )?(to|as|into) |create (a )?file)", re.I)
+
+
+def write_conflict(prompt: str, mode: str | None, expect_files=()) -> str | None:
+    """쓰기를 시키는데 읽기 전용 모드면 사유 문장. 아니면 None."""
+    if not (mode or "").startswith("readonly"):
+        return None
+    right = "isolated(쓰기 가능한 격리 폴더 — 결과는 `<out>/files/<벤더>/`) 또는 project(+`--project-dir`)"
+    if expect_files:
+        return f"`--expect-file` 로 파일을 만들라는데 모드가 {mode} 다 — 쓰지 못하고 끝난다. {right} 로 부르라."
+    for line in (prompt or "").splitlines():
+        m = _WRITE.search(line)
+        if m and not _NEG.search(line):
+            return (f"프롬프트가 파일을 쓰라고 한다(「{line.strip()[:60]}」) 그런데 모드가 {mode} 다 — 못 쓰고 성공(exit 0)처럼 끝난다. "
+                    f"{right} 로 부르라(읽기만 시키는 문장이면 「하지 마라」를 붙여라).")
+    return None
+
+
+# 3 ───────────────────────────────────────────────────────────────────────────
+def long_call(prompt: str, effort: str | None, quota_rows_by_vendor: dict, confirmed: bool = False):
+    """(상태, 메시지, 잔량줄). 상태: ok | warn | reject."""
+    lines = []
+    low = None
+    for v, rows in (quota_rows_by_vendor or {}).items():
+        for r in rows or []:
+            rem = r.get("remaining")
+            if rem is None:
+                continue
+            lines.append(f"{v}·{r.get('window')} 남음 {rem*100:.0f}%")
+            low = rem if low is None else min(low, rem)
+    big = len(prompt or "") >= LONG_PROMPT_CHARS and (effort or "").lower() in ("xhigh", "max")
+    if not big:
+        return "ok", None, lines
+    msg = (f"큰 프롬프트({len(prompt):,}자)를 {effort} 로 한 번에 부른다 — 한 호출이 한도를 크게 깎고 중간에 끊기기 쉽다. "
+           "과업을 나눠 부르라(단계별·파일별).")
+    if low is not None and low < LOW_REMAINING and not confirmed:
+        return "reject", msg + f" 게다가 잔량 최저 {low*100:.0f}% (<30%) — 그래도 부르려면 `--confirm-long`.", lines
+    return "warn", msg, lines
+
+
+# 4 ───────────────────────────────────────────────────────────────────────────
+def account_line(vendors, quota_rows_by_vendor: dict, login_kind: dict | None = None) -> str:
+    """벤더별 로그인 방식(이메일·토큰 없음)과 가장 빠듯한 잔량 한 줄."""
+    parts = []
+    for v in vendors:
+        rows = [r for r in (quota_rows_by_vendor or {}).get(v) or [] if r.get("remaining") is not None]
+        rem = f"남음 {min(r['remaining'] for r in rows)*100:.0f}%" if rows else "잔량 모름"
+        kind = (login_kind or {}).get(v)
+        parts.append(f"{v}={kind + ' · ' if kind else ''}{rem}")
+    return "🧾 이 기기 계정·잔량: " + " | ".join(parts)
+
+
+def codex_login_kind(binary: str | None) -> str | None:
+    """`codex login status` 의 첫 줄(예: 「Logged in using ChatGPT」). 이메일이 붙어 있으면 지운다."""
+    if not binary:
+        return None
+    import subprocess
+    try:
+        _r = subprocess.run([binary, "login", "status"], capture_output=True, text=True, timeout=8)
+        out = ((_r.stdout or "") + "\n" + (_r.stderr or "")).strip().splitlines()
+    except Exception:
+        return None
+    if not out:
+        return None
+    return re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "<이메일 가림>", out[0])[:60]
+
+
+# 5 ───────────────────────────────────────────────────────────────────────────
+def load_trouble_table(readme: pathlib.Path | None = None) -> list:
+    """README 「🚨 뭔가 이상할 때」 표 → [{symptom, cause, todo, dont, keys}]. keys = 증상 칸의 백틱 토큰(8자 이상)."""
+    readme = readme or HERE.parent / "README.md"
+    try:
+        text = readme.read_text(encoding="utf-8")
+    except Exception:
+        return []
+    i = text.find("## 🚨 뭔가 이상할 때")
+    if i < 0:
+        return []
+    j = text.find("\n## ", i + 5)
+    rows = []
+    for ln in text[i:j if j > 0 else None].splitlines():
+        if not ln.startswith("|") or ln.startswith("|---") or ln.startswith("| 증상"):
+            continue
+        c = [x.strip() for x in ln.strip().strip("|").split(" | ")]
+        if len(c) < 4:
+            continue
+        keys = [k for k in re.findall(r"`([^`]{8,})`", c[0])]
+        keys += re.findall(r"[\"“'「]([^\"”'」]{10,})[\"”'」]", c[0])
+        rows.append({"symptom": c[0], "cause": c[1], "todo": c[2], "dont": c[3], "keys": keys})
+    return rows
+
+
+def match_failure(error_text: str, table: list, limit: int = 2) -> list:
+    """오류 문장에 증상 칸의 열쇠 토큰이 들어 있으면 그 줄. 점수 = 맞은 토큰 수."""
+    text = (error_text or "")
+    scored = []
+    for r in table:
+        hit = sum(1 for k in r["keys"] if k in text)
+        if hit:
+            scored.append((hit, r))
+    scored.sort(key=lambda x: -x[0])
+    return [r for _, r in scored[:limit]]
+
+
+def failure_help(results, table=None) -> list[str]:
+    """실패한 결과마다 맞는 표 줄의 대응을 출력용 문장으로."""
+    table = load_trouble_table() if table is None else table
+    out, seen = [], set()
+    for r in results:
+        err = r.get("error")
+        if not err:
+            continue
+        for m in match_failure(str(err), table):
+            key = (r.get("vendor"), m["symptom"])
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(f"  🧭 {r.get('vendor')} 실패 — README 「뭔가 이상할 때」와 같은 증상이다:\n"
+                       f"     원인: {m['cause'][:200]}\n     ✅ 할 것: {m['todo'][:240]}\n     🔴 하지 마라: {m['dont'][:160]}")
+    return out
+
+
+# 6 ───────────────────────────────────────────────────────────────────────────
+def stage_check(stage: str | None, expect_files=(), mode: str | None = None) -> str | None:
+    if stage is None:
+        return None
+    if stage not in STAGES:
+        return f"--stage 는 {'|'.join(STAGES)} 중 하나다: {stage!r}"
+    if stage != "write" and expect_files:
+        return (f"--stage {stage} 인데 `--expect-file` 로 파일을 만들라 한다 — 집필은 `--stage write` 로 따로 부르라"
+                "(조사·비판·변호 호출에 집필을 얹으면 단계가 섞여 대장에서 못 가른다).")
+    return None
+
+
+def _self_test() -> int:
+    from types import SimpleNamespace as NS
+    n = 0
+    d = datetime.date
+    lim = {"ladder_enforce_from": "2026-12-22"}
+    assert ladder_gate(NS(tier=None, level=None, rank=None, no_ladder=None), d(2026, 12, 21), lim)[0] == "warn"; n += 1
+    assert "2일 뒤" in ladder_gate(NS(tier=None, level=None, rank=None, no_ladder=None), d(2026, 12, 20), lim)[1]; n += 1
+    assert ladder_gate(NS(tier=None, level=None, rank=None, no_ladder=None), d(2026, 12, 22), lim)[0] == "reject"; n += 1
+    assert ladder_gate(NS(tier=None, level="-1", rank=None, no_ladder=None), d(2027, 1, 1), lim)[0] == "ok"; n += 1
+    assert ladder_gate(NS(tier=None, level=None, rank=3, no_ladder=None), d(2027, 1, 1), lim)[0] == "ok"; n += 1
+    assert ladder_gate(NS(tier="B4", level=None, rank=None, no_ladder=None), d(2027, 1, 1), lim)[0] == "ok"; n += 1
+    assert ladder_gate(NS(tier=None, level=None, rank=None, no_ladder="사다리 밖 일회성 시험"), d(2027, 1, 1), lim)[0] == "ok"; n += 1
+    assert ladder_gate(NS(tier=None, level=None, rank=None, no_ladder="  "), d(2027, 1, 1), lim)[0] == "reject"; n += 1
+    assert write_conflict("결과를 out.md 로 저장하라", "readonly") and write_conflict("x", "readonly-project", ["a.md"]); n += 1
+    assert write_conflict("파일을 만들어라", "readonly") ; n += 1
+    assert write_conflict("읽고 요약만 해라. 파일을 만들지 마라", "readonly") is None; n += 1
+    assert write_conflict("결과를 out.md 로 저장하라", "isolated") is None and write_conflict("결과를 out.md 로 저장하라", "project") is None; n += 1
+    assert write_conflict("그냥 질문", "readonly") is None; n += 1
+    st, _, ln = long_call("x" * 30000, "max", {"codex": [{"window": "weekly", "remaining": 0.2}]})
+    assert st == "reject" and ln == ["codex·weekly 남음 20%"]; n += 1
+    assert long_call("x" * 30000, "max", {"codex": [{"window": "weekly", "remaining": 0.2}]}, confirmed=True)[0] == "warn"; n += 1
+    assert long_call("x" * 30000, "low", {})[0] == "ok" and long_call("짧다", "max", {})[0] == "ok"; n += 1
+    assert long_call("x" * 30000, "max", {"codex": [{"window": "weekly", "remaining": 0.7}]})[0] == "warn"; n += 1
+    al = account_line(["codex", "grok"], {"codex": [{"remaining": 0.7}, {"remaining": 0.5}], "grok": []}, {"codex": "Logged in using ChatGPT"})
+    assert "codex=Logged in using ChatGPT · 남음 50%" in al and "grok=잔량 모름" in al and "@" not in al; n += 1
+    tbl = [{"symptom": "`Reading additional input from stdin` 3번 재시도", "cause": "빈 본문", "todo": "버전", "dont": "우회", "keys": ["Reading additional input from stdin"]},
+           {"symptom": "x", "cause": "c", "todo": "t", "dont": "d", "keys": ["다른 증상 문구"]}]
+    assert match_failure("본문 없음 · stderr: Reading additional input from stdin...", tbl)[0]["cause"] == "빈 본문"; n += 1
+    assert not match_failure("전혀 다른 오류", tbl); n += 1
+    assert failure_help([{"vendor": "codex", "error": "Reading additional input from stdin"}, {"vendor": "agy", "error": None}], tbl)[0].startswith("  🧭 codex"); n += 1
+    real = load_trouble_table()
+    assert len(real) >= 5, "README 표를 못 읽었다"; n += 1
+    assert stage_check("write", ["a"]) is None and stage_check("critic", ["a"]) and stage_check("bad") and stage_check(None, ["a"]) is None; n += 1
+    return n
+
+
+if __name__ == "__main__":
+    print(f"guards 자체 시험 통과 ✅ ({_self_test()}개 단언)")

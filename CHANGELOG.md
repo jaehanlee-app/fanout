@@ -13,6 +13,12 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-20 (2) — 2.47.0 · 규칙을 문서가 아니라 도구가 지키게 한다 (사용자 지시 · team-infra 전달 `261220_team-infra-to-wiring_rules-in-tool`)
+- 새 `src/guards.py`(자체 시험 23개) + `fanout.py` 연결. 여섯 가지: ① 사다리 자리 없음 거부(`--no-ladder "사유"` 면 통과 · **시행 2026-12-22**, 그 전 경고 · `limits.json guards.ladder_enforce_from`) ② 쓰기 시키는데 readonly 모드면 시작 전 정지(`--expect-file` 확정, 프롬프트 문장은 간단 탐지) ③ max/xhigh+2만자↑ 「나눠 부르라」·잔량<30% 면 `--confirm-long` 요구 ④ 시작 줄에 계정(로그인 방식)·잔량(이메일 안 찍음) ⑤ 실패 시 README 「뭔가 이상할 때」 표에서 같은 증상 줄을 찾아 대응 즉시 출력 ⑥ `--stage research|write|critic|defense`(대장에 `stage`·`no_ladder` 남김, 비집필 단계에 `--expect-file` 거절).
+- QUICKSTART 맨 위에 「도구가 막는 것」 표. README 이상할 때 표에 agy 자격 실패 행.
+- 시험: vendors 91 · guards 23 · fanout 455. 실호출로 거부·경고·통과 각각 확인(codex 6.2-sol).
+- ⚠️ 영향: 최근 7일 호출 68,667건 중 10,754건(16%)이 자리 없이 불렸다 — tokendesk 6,107·travel-assistant 3,583·stockdesk 580·commoditydesk 358·macrodesk 59·homepage-design 22 등. 시행일부터 이 호출자들은 `--level/--rank` 또는 `--no-ladder` 를 붙여야 한다.
+
 ## 2026-12-20 — 2.46.5 · 도구 쪽 보강 2건(TFM 사고 261220, team-infra 요청)
 - **① `---` 앞머리 프롬프트**: codex 는 프롬프트가 `-` 로 시작하면 옵션으로 읽어 0초에 죽었다(261005 propertydesk 신고와 같은 뿌리). 프롬프트가 `-` 로 시작할 때만 `--` 로 옵션 끝을 알린다(`vendors._prompt_tail`). 실호출: `---\ntitle…` 프롬프트 파일 → 1시도·응답 OK. 평소 명령줄은 그대로. ⚠️ claude·agy·grok 의 같은 조합은 시험하지 않았다(agy 는 아래 계정 문제로 못 불렀다).
 - **② 사다리 자리 경고**: `--level`·`--rank`·`--tier` 가 다 없으면 「대장에서 레벨을 못 가른다」 경고 한 줄(막지 않는다, `missing_ladder_warning`).

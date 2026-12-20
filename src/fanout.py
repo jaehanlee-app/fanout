@@ -931,15 +931,6 @@ def print(*args, **kwargs):
         builtins.print(*args, **kwargs)
 
 
-def missing_ladder_warning(args):
-    """사다리 자리(`--level`·`--rank`)도 `--tier` 도 없이 부르면 대장에서 레벨을 가를 수 없다(261220 TFM 사고).
-    막지 않고 한 줄만 낸다 — 대장 `ledger.py --by level` 이 이 호출을 「레벨 없음」으로 묶는다."""
-    if getattr(args, "tier", None) or getattr(args, "level", None) is not None or getattr(args, "rank", None) is not None:
-        return None
-    return ("사다리 자리(--level/--rank)를 안 줬다 — 이 호출은 대장에서 레벨을 가를 수 없다. "
-            "어느 칸(예: --level -1 --rank 2)으로 부른 것인지 붙여라(막지는 않는다)")
-
-
 def ignored_argument_warnings(args, given, picked, mode, cfg):
     """명시한 옵션만 검사한다. 혼합 벤더에서는 무시하는 벤더를 밝힌다."""
     def has(*names):
@@ -2011,6 +2002,8 @@ def run(prompt, vendor_list, opts, cfg, verify=True, retries=None):
         if o.get("ladder"):
             got["ladder_level"] = o["ladder"].get("level")
             got["ladder_rank"] = o["ladder"].get("rank")
+        got["stage"] = o.get("stage")
+        got["no_ladder"] = o.get("no_ladder")
         # 📊 261004 — **호출 전후 할당을 비용과 함께 남긴다**(사용자 지시). 구독 100% 가 실제 몇 달러인지
         #    사후에 계산하려는 것이다(`scripts/ledger.py --quota-rate`). 뒤 스냅숏은 **새로 묻는다**(캐시 아님).
         #    ⚠️ 한 호출의 전후 차이로는 못 가른다 — 다른 세션도 같은 통을 깎는다. 분석은 **창 단위 합계**로 한다.
@@ -2113,6 +2106,7 @@ def annotate_cost(results, pricing):
             "allow_mcp": r.get("allow_mcp"),
             "seat": r.get("seat"), "tier": r.get("tier"),                       # 🆕 261012 자리 지정
             "fallback_from": r.get("fallback_from"), "fallback_why": r.get("fallback_why"),
+            "stage": r.get("stage"), "no_ladder": r.get("no_ladder"),     # 🆕 261220
             "ladder_round": r.get("ladder_round"),         # 261009 — agy: 「커널」 또는 「plan(커널 불가: 사유)」
             "effort": r.get("effort"),
             "usd": (r.get("cost_usd") if src == "벤더보고" else r.get("estimated_cost_usd")),
@@ -2369,15 +2363,13 @@ def _tips_self_test() -> None:
                     return fake_run(*args, **kwargs)
                 with mock.patch.dict(os.environ, {"BRAIN_NO_TIPS": "0"}), \
                         mock.patch.object(module, "run", noisy_run), \
-                        mock.patch.object(sys, "argv", argv + ["--caller", "tip-test", "--prompt", "브라우저 클릭"]), \
+                        mock.patch.object(sys, "argv", argv + ["--caller", "tip-test", "--no-ladder", "자체 시험", "--prompt", "브라우저 클릭"]), \
                         contextlib.redirect_stdout(output):
                     assert main() == 0
                 lines = output.getvalue().splitlines()
                 assert sum(line.lstrip().startswith("💡") for line in lines) == 1
                 assert any("💡 --browser" in line for line in lines)
-                # ⚠️3 = 기존 경고 2개 + 「사다리 자리 안 줌」 경고 1개(261220 추가)
-                assert "요약: ⚠️3 · 🔒1 · 💡1 — 자세히는 위" in lines
-                assert any("사다리 자리(--level/--rank)를 안 줬다" in l for l in lines)
+                assert "요약: ⚠️2 · 🔒1 · 💡1 — 자세히는 위" in lines
                 assert lines[-2:] == ["⚠️ 기존 경고 1", "⚠️ 기존 경고 2"]
         finally:
             globals().update(zip(("_CALLER", "_LOG_COUNTS", "_TIPS_ACTIVE", "_TIP_SHOWN"), saved))
@@ -2502,10 +2494,6 @@ def _self_test_body() -> None:
         given = {("prompt" if x == "-p" else x[2:].split("=", 1)[0].replace("-", "_")) for x in argv if x.startswith("-")}
         return ignored_argument_warnings(args, given, picked, mode, cfg0)
     assert not ws([])
-    assert missing_ladder_warning(SimpleNamespace(tier=None, level=None, rank=None)), "자리 없이 부르면 경고한다"
-    assert not missing_ladder_warning(SimpleNamespace(tier=None, level="-1", rank=None))
-    assert not missing_ladder_warning(SimpleNamespace(tier=None, level=None, rank=3))
-    assert not missing_ladder_warning(SimpleNamespace(tier="B4", level=None, rank=None)), "--tier 는 자리를 등급표가 정한다"
     assert any("--vendor" in w for w in ws(["--vendor=codex"], args=SimpleNamespace(tier="B4", mcp=None, model=None, effort=None)))
     assert any("--seats" in w for w in ws(["--seats=1"]))
     assert any("--seat-mode" in w for w in ws(["--seat-mode", "deep"]))
@@ -3666,6 +3654,8 @@ def _self_test_body() -> None:
         and "same" in inspect.getsource(main), "--prefer·--seat-mode same 이 select 에 안 이어진다"
 
     vendors._self_test()
+    import guards as _gd
+    print(f"guards 자체 시험 통과 ✅ ({_gd._self_test()}개 단언)")
     # ⚠️ 260825 — **개수를 손으로 적지 않는다.** 하드코딩이 이미 어긋나 있었다
     #    (21 이라 적힌 곳에 실제 28개). 라벨과 실제가 다른 것이 이 프로젝트의 주제다.
     import inspect as _ins, re as _re
@@ -3842,6 +3832,12 @@ def main() -> int:
     p.add_argument("--rate-retry", type=int, default=2, metavar="N",
                    help="🆕 속도 제한(429)이면 기다렸다 다시 거는 횟수(기본 2). --no-retry 와 별개다 — "
                         "속도 제한은 잠깐 쉬면 풀린다. 0 이면 바로 실패로 돌려준다")
+    p.add_argument("--no-ladder", metavar="사유", default=None,
+                   help="🔒 261220 — 사다리 자리(--level/--rank/--tier) 없이 부르는 사유 한 줄. **이게 없으면 시행일(2026-12-22) 뒤 거부한다**(그 전엔 경고).")
+    p.add_argument("--confirm-long", action="store_true",
+                   help="🔒 큰 프롬프트(2만자↑)를 xhigh/max 로 부르는데 잔량이 30% 아래일 때 그래도 부른다는 확인")
+    p.add_argument("--stage", choices=["research", "write", "critic", "defense"], default=None,
+                   help="🔒 이 호출의 단계(조사·집필·비판·변호) — 대장에 남는다. write 가 아닌 단계에서 --expect-file 로 파일을 만들라 하면 거절한다")
     p.add_argument("--rank", type=int, metavar="N", default=None,
                    help="그 레벨 5자리 중 **몇 번째**(1~5) — 사다리표의 전체 「N순위」(예: 13)가 아니다. 대장에 남는 라벨일 뿐 모델을 고르지 않는다")
     p.add_argument("--pass-env", action="append", metavar="이름", default=None,
@@ -3991,9 +3987,39 @@ def main() -> int:
     mode = args.write_mode or cfg["write_mode"]["default"]
     for warning in ignored_argument_warnings(args, given, picked, mode, cfg):
         print(f"  ⚠️ {warning}")
-    _mw = missing_ladder_warning(args)
-    if _mw:
-        print(f"  ⚠️ {_mw}")
+    # 🔒 261220 「문서를 읽어라」 대신 도구가 규칙을 지킨다 — guards.py (사용자 지시 · team-infra)
+    import guards as _g
+    _e = _g.stage_check(args.stage, args.expect_file, mode)
+    if _e:
+        p.error(_e)
+    _gs, _gm = _g.ladder_gate(args)
+    if _gs == "reject":
+        p.error(_gm)
+    elif _gs == "warn":
+        print(f"  ⚠️ {_gm}")
+    _e = _g.write_conflict(prompt, mode, args.expect_file)
+    if _e:
+        p.error(_e)
+    _qrows = {}
+    if not os.environ.get("BRAIN_NO_QUOTA"):
+        try:
+            import quota as _qq
+            for _v in picked:
+                _qrows[_v] = _qq.cached(_v, run_base() / "quota_cache.json")
+        except Exception:
+            _qrows = {}
+    _ls, _lm, _ql = _g.long_call(prompt, args.effort, _qrows, args.confirm_long)
+    if _ls == "reject":
+        p.error(_lm)
+    elif _ls == "warn":
+        print(f"  ⚠️ {_lm}" + (f" · 5시간·주간 창 잔량: {', '.join(_ql)}" if _ql else ""))
+    _kinds = {}
+    if "codex" in picked:
+        try:
+            _kinds["codex"] = _g.codex_login_kind(vendors.binary("codex"))
+        except Exception:
+            pass
+    print("  " + _g.account_line(picked, _qrows, _kinds))
     # ⚠️ `allow_tools` 를 여기 안 넣으면 `call_vendor` 의 `opts.get("allow_tools", False)`
     # 가 늘 False 로 떨어져 **agy 에 권한 플래그가 어떤 모드에서도 안 붙는다**
     # (260820 <주소> 지적 → 재확인). agy 는 헤드리스에서 도구 승인을 자동
@@ -4071,6 +4097,10 @@ def main() -> int:
         if args.rank is not None and not 1 <= args.rank <= 5:
             p.error(f"--rank 는 1~5 다: {args.rank}")
         opts["ladder"] = {"level": _lv, "rank": args.rank}
+    if getattr(args, "stage", None):
+        opts["stage"] = args.stage
+    if getattr(args, "no_ladder", None):
+        opts["no_ladder"] = args.no_ladder.strip()[:200]
     if getattr(args, "pass_env", None):
         opts["pass_env"] = list(args.pass_env)
         print(f"  🔑 --pass-env: {', '.join(args.pass_env)} 는 하위 에이전트에 넘긴다(값은 기록하지 않는다)")
@@ -4295,6 +4325,12 @@ def main() -> int:
               f"**원자료와 대장은 그대로 남긴다.**")
         _pricing = {"vendors": {}}
     annotate_cost(results, _pricing)
+    try:
+        import guards as _g2
+        for _ln in _g2.failure_help(results):
+            print(_ln)
+    except Exception:
+        pass
     report(results, budget, skipped, args.out)
 
     if tmp:
