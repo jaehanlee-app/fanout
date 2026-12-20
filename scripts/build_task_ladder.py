@@ -29,7 +29,7 @@ TASKS = [
     ("B5", "어려운 문제 · 연구 설계", "한 번에 길게 시키지 말고 단계를 나눈다."),
     ("B6", "아주 어려운 문제", "사용자가 「최상위」라고 했을 때만."),
 ]
-L = ["---", "type: guide", "domain: code", "status: active", "program: agent-system", "author: fanout", "created: 261220", "updated: 261220", "tags: [fanout, ladder]", "---", "",
+L = ["---", "type: guide", "domain: code", "status: active", "program: agent-system", "author: <주소>", "created: 261220", "updated: 261220", "tags: [fanout, ladder]", "---", "",
      "# 이 일이면 이 칸 — 사다리 한 장", "",
      "> 🔴 이 문서는 `scripts/build_task_ladder.py` 가 만든다(손으로 고치지 마라). 원자료는 `Code/d260810_multivendor_audit_harness/generated/desk_tiers.tsv`.",
      "", "**쓰는 법:** 아래에서 내 일에 맞는 줄을 찾아 `--tier B?` 만 붙이면 된다. 칸(모델·노력)은 도구가 1번부터 골라 준다. 어느 칸인지 외울 필요 없다.", "",
@@ -41,6 +41,6 @@ for tier, what, note in TASKS:
 L += ["", "**같이 지킬 것 셋**", "1. 일을 **단계로 나눠** 따로 부른다: 조사 → 집필 → 비판 → 변호. 한 호출에 둘 이상 시키지 않는다(`--stage research|write|critic|defense`).",
       "2. 호출마다 **자리**를 붙인다: `--tier B?` (또는 `--level`·`--rank`). 없으면 12/22부터 거부된다.",
       "3. **글쓰기(집필)·비판은 이 표의 순서를 그대로 쓰지 않는다** — 사다리에 작문 점수가 없다(MODEL_CHOICE §4). 집필은 `--vendor codex --model … --effort …` 를 직접 정해 따로 부르고, **집필마다 비판 호출을 따로 붙이고**, 글 속 숫자는 스크립트로 다시 계산한다. 조사 호출에 글쓰기를 얹지 않는다.", "",
-      "구독이 끊긴 벤더(grok)는 표에서 뺐다. 지금 어느 벤더가 막혔는지는 `fanout --quota` 가 보여 준다."]
+      "grok 칸은 이 표에 없다(사다리표에 grok 칸이 없다) — grok 은 `--vendor grok` 으로 직접 부른다. 지금 어느 벤더가 막혔는지는 `python3 src/fanout.py --quota` 가 보여 준다."]
 (ROOT / "LADDER_BY_TASK.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 print("LADDER_BY_TASK.md 생성")
