@@ -3990,7 +3990,8 @@ def main() -> int:
 
     # 🆕 261221 team-infra — 샌드박스 안 상주 직원은 codex·claude 를 못 부른다 → 대행 창구(src/spool.py)로 맡긴다
     import spool as _spool
-    if _spool.wanted(args.vendor.split(",") if args.vendor else [], force=bool(args.via_spool)) or (args.tier and _spool.wanted(["codex"], False) and not args.vendor):
+    _prompt0 = prompt
+    if _spool.wanted((["codex"] if args.tier else []) + (args.vendor.split(",") if args.vendor else []), force=bool(args.via_spool)):
         return _spool.client_run(args, prompt)
     _LOG_COUNTS = {"⚠️": 0, "🔒": 0, "💡": 0, "_lines": 0}
     cfg = load_config()
@@ -4425,6 +4426,9 @@ def main() -> int:
         import guards as _g2
         for _ln in _g2.failure_help(results):
             print(_ln)
+        if _g2.sandbox_failure(results) and not os.environ.get("FANOUT_IN_SPOOL") and not args.via_spool and _spool.daemon_alive():
+            print("  🔁 샌드박스가 막아 죽었다 — 대행 창구로 다시 맡긴다")   # 261222 감지가 빗나가도 되돌린다
+            return _spool.client_run(args, _prompt0)
         _sh = _g2.sandbox_codex_hint(results)
         if _sh:
             print("  " + _sh)

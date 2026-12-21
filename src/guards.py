@@ -223,6 +223,8 @@ _STAGES = [("critic", r"비판|반박|감사|검토|적대|오류"), ("defense",
 def in_staff_sandbox() -> bool:
     """직원(codex 샌드박스) 안인가 — 대장 폴더를 못 쓰면 그렇다고 본다."""
     import os, tempfile
+    if os.environ.get("CODEX_SANDBOX") or os.environ.get("CODEX_SANDBOX_NETWORK_DISABLED"):
+        return True            # 261222 — codex 가 샌드박스 안 명령에 박는 표지(대장 폴더를 쓸 수 있어도 샌드박스다)
     d = pathlib.Path(os.environ.get("BRAIN_RUN_BASE") or (pathlib.Path.home() / ".brain_runs"))
     try:
         d.mkdir(parents=True, exist_ok=True)
@@ -230,6 +232,17 @@ def in_staff_sandbox() -> bool:
             return False
     except Exception:
         return True
+
+
+def sandbox_failure(results) -> bool:
+    """샌드박스가 막아 codex·claude 가 죽은 증상인가(감지가 빗나가도 대행 창구로 되돌리는 근거)."""
+    for r in results or []:
+        txt = " ".join(str(r.get(k) or "") for k in ("error", "text", "stderr"))
+        if r.get("vendor") == "codex" and ("workspace routing discovery failed" in txt or "failed to refresh available models" in txt):
+            return True
+        if r.get("vendor") == "claude" and "Not logged in" in txt:
+            return True
+    return False
 
 
 def sandbox_codex_hint(results) -> str | None:
@@ -620,6 +633,7 @@ def _self_test() -> int:
     assert not label_only("2", None, "gpt-6.2-sol", None, "codex") and not label_only("2", None, None, "B2", "codex") and not label_only(None, None, None, None, "codex") and not label_only("2", None, None, None, None); n += 1
     assert grok_read_conflict(["grok"], "readonly", "README.md 파일을 읽고 요약하라") and grok_read_conflict(["grok"], "readonly", "src/x.py 를 read_file 로 열어라")
     assert not grok_read_conflict(["grok"], "readonly-project", "README.md 를 읽고 요약하라") and not grok_read_conflict(["codex"], "readonly", "README.md 를 읽고") and not grok_read_conflict(["grok"], "readonly", "한 줄 요약해 줘"); n += 1
+    assert sandbox_failure([{"vendor": "codex", "error": "failed to refresh available models: Connection failed"}]) and sandbox_failure([{"vendor": "claude", "text": "Not logged in"}]) and not sandbox_failure([{"vendor": "codex", "error": "timeout"}]); n += 1
     assert "--vendor agy" in plan("웹 시제품을 만들어 브라우저로 확인", "proj:x") and "--vendor grok" in plan("X 원문 최신 반응 발견", "proj:x"); n += 1
     assert "--tier B2" in pl and "--stage research" in pl and "--write-mode readonly" in pl and "--caller proj:x" in pl; n += 1
     pl = plan("결과를 report.md 로 저장하라", None)
