@@ -13,6 +13,10 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-22 (1) — 2.52.0 · 대행 창구(spool) — 샌드박스 안 상주 직원이 codex·claude 를 못 부르는 문제(team-infra 급): 직원 쪽 `fanout --via-spool`(샌드박스 안이면서 codex·claude 를 부르면 자동)이 요청을 `~/.brain_runs/fanout_spool/req/<id>.json` 에 쓰면, 샌드박스 밖 데몬(`src/spool.py --daemon`, launchd `com.board-mail.fanout-spool`)이 `fanout.py` 만 실행하고 `res/<id>.json` 에 결과를 쓴다. 안전: 셸 없음 · 구조화 필드만(자유 인자 없음) · 값 모양 검증 · readonly·isolated 만 · 동시 2개 · 프롬프트는 글로 실어 보냄. 받지 않는 것(`--allow-net`·`--browser`·`--mcp`·`--allow-bash`·`project` 모드)은 직원 쪽에서 먼저 거부. 또 12/22 사다리 거부 시행으로 자체 시험이 걸려 시험 중엔 그 검사를 건너뛴다. 자체 시험 spool 18 · fanout 457
+
+## 2026-12-21 (2) — 2.51.3 · agy 호출이 남기는 Antigravity 대화를 호출이 끝나면 지운다(team-infra: 일회용 대화 399개·324MB 쌓임). agy 출력의 `init` 이벤트에서 **그 호출이 만든 대화 id 만** 뽑아 `agy conversations clean -y <id>` — 상주 직원 대화는 대상 아님. 시간 초과 경로도 같다. `FANOUT_KEEP_AGY_CONV=1` 이면 남긴다. 실호출: 새 대화 id 가 사라지고 직원 대화 3개는 그대로
+
 ## 2026-12-21 (1) — 2.51.2 · 시작 전에 막는다 2가지(team-infra 261221): ① `--vendor X` 만 주고 `--level`·`--rank` 를 주면(칸·모델 없이) 라벨뿐이라 설정 기본값으로 돌았다 — 이제 시작 전에 거부하고 그 레벨의 칸 이름을 알려 준다 ② grok `readonly` 에서 파일을 읽으라는 프롬프트는 `read_file` 승인 대기로 0자 취소됐다(재현) — 시작 전에 거부, `readonly-project --project-dir` 안내(그 방식은 실호출 통과)
 
 ## 2026-12-20 (15) — 2.51.1 · 후보 두 칸 과업 맞대결(합성 12건·$4.69·한 파일 `guards.py` 변이/명세): 막힌 오류 진단 agy neon medium 6/6 vs codex astra max 6/6(비용 −30%) → neon 확정 · 병합용 작은 패치 codex astra high 6/6 vs claude opus-5-5 high 4/5 → **astra 로 교체**(claude 칸 폐기)

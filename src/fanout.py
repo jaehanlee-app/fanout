@@ -1406,6 +1406,8 @@ def _call_once_inner(vendor, prompt, opts, timeout):
             except subprocess.TimeoutExpired:
                 # 수거조차 막히면 예외가 들고 있는 조각을 쓴다(바이트일 수 있다)
                 partial = _as_text(exc.stdout)
+            if vendor == "agy":
+                vendors.agy_cleanup(partial)
             return timeout_result(vendor, timeout, partial, time.time() - started)
         err = (err or "").strip()
     except FileNotFoundError:
@@ -1413,6 +1415,8 @@ def _call_once_inner(vendor, prompt, opts, timeout):
                 "cost_usd": None, "usage": {}, "elapsed": time.time() - started}
 
     got = extract(vendor, raw)
+    if vendor == "agy":
+        vendors.agy_cleanup(raw)          # 261221 — 일회용 대화를 남기지 않는다(team-infra)
     # 🔴 260921 investment-research — **종료 코드를 버리고 있었다.** 본문 없이 끝난 codex 3건을
     # 정상 종료·신호 종료·CLI 오류 중 무엇인지 가를 수 없었다. 음수면 신호다(-9 = SIGKILL).
     got["returncode"] = proc.returncode
@@ -3893,6 +3897,8 @@ def main() -> int:
                         "(`--sandbox danger-full-access`) 제한을 바깥 프로필에 맡긴다. 값 = 바깥 프로필이 막는 "
                         "**실재 경로** 하나 — 호출 전에 읽어 보고 EPERM 으로 막히지 않으면 거부한다. "
                         "--allow-net 카나리는 건너뛴다. 대장·요약에 outer_sandbox 로 남는다")
+    p.add_argument("--via-spool", action="store_true",
+                   help="샌드박스 안 직원용 — 샌드박스 밖 데몬이 fanout 을 대신 부른다(대행 창구). 샌드박스 안이면서 codex·claude 를 부르면 자동")
     p.add_argument("--allow-net", action="store_true",
                    help="샌드박스 안에서 **네트워크를 연다**. ⚠️ **codex 만 잠겨 있다** — "
                         "나머지 셋은 이미 열려 있어 이 플래그가 무의미하다(그 사실을 알린다). "
@@ -3982,6 +3988,10 @@ def main() -> int:
     if not prompt:
         p.error("-p 또는 --prompt-file 이 필요하다 (또는 --self-test)")
 
+    # 🆕 261221 team-infra — 샌드박스 안 상주 직원은 codex·claude 를 못 부른다 → 대행 창구(src/spool.py)로 맡긴다
+    import spool as _spool
+    if _spool.wanted(args.vendor.split(",") if args.vendor else [], force=bool(args.via_spool)) or (args.tier and _spool.wanted(["codex"], False) and not args.vendor):
+        return _spool.client_run(args, prompt)
     _LOG_COUNTS = {"⚠️": 0, "🔒": 0, "💡": 0, "_lines": 0}
     cfg = load_config()
     try:
@@ -4064,7 +4074,7 @@ def main() -> int:
         _fs, _fm = _g.fix_gate(args.caller, [int(x) for x in (args.ack_fix or "").replace(" ", "").split(",") if x.isdigit()])
         if _fs == "reject":
             _gerr("fix", _fm)
-    _gs, _gm = _g.ladder_gate(args)
+    _gs, _gm = ("ok", None) if os.environ.get("FANOUT_SELFTEST") == "1" else _g.ladder_gate(args)   # 자체 시험은 사다리 자리 없이 main 을 부른다
     if _gs == "reject":
         _g.log_reject("ladder", getattr(args, "caller", None))
         p.error(_gm)

@@ -530,6 +530,28 @@ def outer_sandbox_probe(deny_path: str) -> tuple[bool, str]:
         return False, f"금지 경로 {p} 판정 불가: {type(e).__name__}: {e}"
 
 
+def agy_conversation_ids(raw: str) -> list:
+    """agy stream-json 출력의 `init` 이벤트에서 **이 호출이 만든** 대화 id 들(상주 직원 대화는 여기 안 나온다)."""
+    return list(dict.fromkeys(re.findall(r'"event"\s*:\s*"init"\s*,\s*"conversation_id"\s*:\s*"([0-9a-fA-F-]{36})"', raw or "")))
+
+
+def agy_cleanup(raw: str) -> int:
+    """🆕 261221 team-infra — fanout 의 agy 호출이 Antigravity 대화를 호출마다 남겨 399개(324MB)가 쌓였다.
+    호출이 끝나면 **그 호출의 대화 id 만** `agy conversations clean -y <id>` 로 지운다. 지운 개수. 실패는 조용히 넘긴다(결과에 영향 없음).
+    `FANOUT_KEEP_AGY_CONV=1` 이면 남긴다(디버깅)."""
+    if os.environ.get("FANOUT_KEEP_AGY_CONV") == "1" or os.environ.get("FANOUT_SELFTEST") == "1":
+        return 0
+    n = 0
+    for cid in agy_conversation_ids(raw):
+        try:
+            r = subprocess.run([_find("agy", str(pathlib.Path.home() / ".local" / "bin" / "agy")), "conversations", "clean", "-y", cid],
+                               capture_output=True, text=True, timeout=30)
+            n += 1 if r.returncode == 0 else 0
+        except Exception:
+            pass
+    return n
+
+
 def grok_needs_tools(prompt: str) -> bool:
     """이 프롬프트는 **되읽기가 필요할 만큼 큰가**. 크면 도구를 묶으면 안 된다."""
     return len((prompt or "").encode("utf-8")) > GROK_OFFLOAD_KB * 1024
@@ -1252,6 +1274,8 @@ def _self_test() -> None:
     assert "--no-subagents" not in build_command("agy", "질문")
     print("grok 하위 에이전트 기본 끔/명시적 켬 시험 통과 ✅")
     _security_self_test()
+    assert agy_conversation_ids('{"event":"init","conversation_id":"eaf1020b-51f2-4b23-9b41-bb3fbb8db1fd","init":{}}\n{"event":"step_update","step_update":{"conversation_id":"11111111-2222-3333-4444-555555555555"}}') == ["eaf1020b-51f2-4b23-9b41-bb3fbb8db1fd"]
+    assert agy_conversation_ids("") == [] and agy_cleanup("") == 0
     _grok_approve_self_test()
     """벤더 호출 없이 조립 규칙만 검증한다."""
     # agy: -p 가 마지막이고 그 뒤가 프롬프트인가
