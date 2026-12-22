@@ -33,14 +33,15 @@ _RE = {
     "level": re.compile(r"^[+-]?[0-5]$"),
     "stage": re.compile(r"^(research|write|critic|defense)$"),
     "write_mode": re.compile(r"^(readonly|isolated)$"),
-    "caller": re.compile(r"^(proj|role):[a-z0-9][a-z0-9@._-]{0,60}$"),
+    "caller": re.compile(r"^[A-Za-z0-9][A-Za-z0-9:@._-]{0,59}$"),
+    "prefer": re.compile(r"^[A-Za-z0-9._ |,-]{1,80}$"),
     "expect_file": re.compile(r"^[A-Za-z0-9._-]{1,80}$"),
 }
-_INT = {"rank": (1, 5), "deadline": (30, 3600)}
+_INT = {"rank": (1, 5), "deadline": (30, 3600), "seats": (1, 8), "max_chars": (1, 400000)}
 _BOOL = ("web", "smoke", "confirm_long")
 _TEXT = {"no_ladder": 200, "no_checkpoint": 200}
 _FLAG = {"vendor": "--vendor", "model": "--model", "effort": "--effort", "tier": "--tier", "level": "--level", "stage": "--stage",
-         "write_mode": "--write-mode", "caller": "--caller", "expect_file": "--expect-file", "rank": "--rank", "deadline": "--deadline",
+         "write_mode": "--write-mode", "caller": "--caller", "expect_file": "--expect-file", "prefer": "--prefer", "seats": "--seats", "max_chars": "--max-chars", "rank": "--rank", "deadline": "--deadline",
          "no_ladder": "--no-ladder", "no_checkpoint": "--no-checkpoint", "web": "--web", "smoke": "--smoke", "confirm_long": "--confirm-long"}
 
 
@@ -201,13 +202,17 @@ def request_from_args(args, prompt: str) -> dict:
     a = {}
     if getattr(args, "expect_file", None):
         a["expect_file"] = [str(x) for x in args.expect_file]
-    for k in ("vendor", "model", "effort", "tier", "stage", "write_mode", "caller", "no_ladder", "no_checkpoint"):
+    for k in ("vendor", "model", "effort", "tier", "stage", "write_mode", "caller", "no_ladder", "no_checkpoint", "prefer"):
         v = getattr(args, k, None)
         if v not in (None, ""):
             a[k] = str(v)
     if getattr(args, "level", None) is not None:
         a["level"] = str(args.level)
-    for k in ("rank", "deadline"):
+    if not a.get("caller"):      # 직접 호출과 같게: --caller → BRAIN_CALLER → (샌드박스 안에선 추론이 무의미하니) FANOUT_CALLER
+        a["caller"] = (os.environ.get("BRAIN_CALLER") or os.environ.get("FANOUT_CALLER") or "").strip()[:59]
+        if not a["caller"]:
+            del a["caller"]
+    for k in ("rank", "deadline", "seats", "max_chars"):
         v = getattr(args, k, None)
         if v:
             a[k] = int(v)
@@ -289,7 +294,7 @@ def _self_test() -> int:
     ok = {"id": "t-0001", "prompt": "q", "args": {"vendor": "codex", "caller": "proj:x", "effort": "low", "write_mode": "isolated", "deadline": 60, "web": True}}
     assert validate(ok) is None; n += 1
     for bad in ({"args": {"vendor": "codex", "caller": "proj:x", "allow_bash": "x"}}, {"args": {"vendor": "codex; rm", "caller": "proj:x"}},
-                {"args": {"vendor": "codex", "caller": "proj:x", "write_mode": "project"}}, {"args": {"vendor": "codex", "caller": "bad"}},
+                {"args": {"vendor": "codex", "caller": "proj:x", "write_mode": "project"}}, {"args": {"vendor": "codex", "caller": "bad name"}},
                 {"args": {"vendor": "codex", "caller": "proj:x", "deadline": 99999}}, {"args": {"vendor": "codex", "caller": "proj:x", "model": "a b"}},
                 {"args": {"vendor": "codex", "caller": "proj:x", "out": "/etc"}}):
         r = dict(ok); r["args"] = bad["args"]
@@ -301,6 +306,12 @@ def _self_test() -> int:
     a = types.SimpleNamespace(vendor="claude", model=None, effort="low", tier=None, stage="research", write_mode="readonly", caller="proj:x", expect_file=[],
                               no_ladder="t", no_checkpoint=None, level=None, rank=None, deadline=None, web=False, smoke=False, confirm_long=False, out=None)
     r = request_from_args(a, "질문"); assert validate(r) is None and r["args"]["vendor"] == "claude"; n += 1
+    a2 = types.SimpleNamespace(**{**a.__dict__, "caller": None, "tier": "B1", "seats": 2, "prefer": "x|high", "vendor": "claude"})
+    os.environ["BRAIN_CALLER"] = "desk_core"
+    try:
+        r2 = request_from_args(a2, "q"); assert r2["args"]["caller"] == "desk_core" and r2["args"]["seats"] == 2 and validate(r2) is None; n += 1
+    finally:
+        os.environ.pop("BRAIN_CALLER", None)
     a.allow_net = True
     try:
         request_from_args(a, "q"); assert False

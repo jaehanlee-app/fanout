@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-23 (1) — 2.52.2 · 대행 창구가 데스크 판단기 호출의 절반을 거부하던 것 고침(team-infra: 416건 중 208건): 데스크 판단기는 caller 를 환경변수 `BRAIN_CALLER` 로 넘기는데 창구 클라이언트가 `--caller` 만 봤다 → 직접 호출과 같게 `--caller` → `BRAIN_CALLER` → `FANOUT_CALLER` 순으로 채운다. caller 모양 제한(`proj:`·`role:` 만)을 풀어 일반 이름도 받는다. `--seats`·`--prefer`·`--max-chars` 도 통과. 시험: `CODEX_SANDBOX=seatbelt BRAIN_CALLER=desk_core --tier B1` 3건 무실패. spool 자체 시험 19
+
 ## 2026-12-22 (2) — 2.52.1 · 실제 직원 샌드박스에서 창구가 안 탄 것 고침(team-infra): ① 샌드박스 감지에 codex 가 박는 표지(`CODEX_SANDBOX`·`CODEX_SANDBOX_NETWORK_DISABLED`)를 추가(대장 폴더를 쓸 수 있어도 샌드박스다) ② `--tier` 호출도 codex 로 갈 수 있으니 창구 대상 ③ 감지가 빗나가도, codex `routing discovery failed`·claude `Not logged in` 으로 죽으면 데몬이 살아 있을 때 같은 호출을 창구로 다시 맡긴다\n
 ## 2026-12-22 (1) — 2.52.0 · 대행 창구(spool) — 샌드박스 안 상주 직원이 codex·claude 를 못 부르는 문제(team-infra 급): 직원 쪽 `fanout --via-spool`(샌드박스 안이면서 codex·claude 를 부르면 자동)이 요청을 `~/.brain_runs/fanout_spool/req/<id>.json` 에 쓰면, 샌드박스 밖 데몬(`src/spool.py --daemon`, launchd `com.board-mail.fanout-spool`)이 `fanout.py` 만 실행하고 `res/<id>.json` 에 결과를 쓴다. 안전: 셸 없음 · 구조화 필드만(자유 인자 없음) · 값 모양 검증 · readonly·isolated 만 · 동시 2개 · 프롬프트는 글로 실어 보냄. 받지 않는 것(`--allow-net`·`--browser`·`--mcp`·`--allow-bash`·`project` 모드)은 직원 쪽에서 먼저 거부. 또 12/22 사다리 거부 시행으로 자체 시험이 걸려 시험 중엔 그 검사를 건너뛴다. 자체 시험 spool 18 · fanout 457
 
