@@ -3897,6 +3897,8 @@ def main() -> int:
                         "(`--sandbox danger-full-access`) 제한을 바깥 프로필에 맡긴다. 값 = 바깥 프로필이 막는 "
                         "**실재 경로** 하나 — 호출 전에 읽어 보고 EPERM 으로 막히지 않으면 거부한다. "
                         "--allow-net 카나리는 건너뛴다. 대장·요약에 outer_sandbox 로 남는다")
+    p.add_argument("--x", action="store_true", dest="x_search",
+                   help="X(트위터) 직접 검색 — grok·grok-4.7·--web·기한 600 고정, X 검색 도구를 쓰라는 머리말 자동, 결과의 x.com 링크를 fxtwitter 로 대조")
     p.add_argument("--via-spool", action="store_true",
                    help="샌드박스 안 직원용 — 샌드박스 밖 데몬이 fanout 을 대신 부른다(대행 창구). 샌드박스 안이면서 codex·claude 를 부르면 자동")
     p.add_argument("--allow-net", action="store_true",
@@ -3988,6 +3990,10 @@ def main() -> int:
     if not prompt:
         p.error("-p 또는 --prompt-file 이 필요하다 (또는 --self-test)")
 
+    if args.x_search:                                    # 🆕 261225 X 직접 검색 기본 내장
+        import guards as _gx
+        prompt = _gx.x_apply(args, prompt)
+        print("  🐦 --x: grok · grok-4.7 · --web · 기한 600 으로 고정하고 X 검색 도구를 쓰라는 머리말을 붙였다")
     # 🆕 261221 team-infra — 샌드박스 안 상주 직원은 codex·claude 를 못 부른다 → 대행 창구(src/spool.py)로 맡긴다
     import spool as _spool
     _prompt0 = prompt
@@ -4051,6 +4057,10 @@ def main() -> int:
     mode = args.write_mode or cfg["write_mode"]["default"]
     for warning in ignored_argument_warnings(args, given, picked, mode, cfg):
         print(f"  ⚠️ {warning}")
+    import guards as _gxw
+    _xw = None if args.x_search else _gxw.x_other_vendor_warning(picked, prompt)
+    if _xw:
+        print(f"  ⚠️ {_xw}")
     # 🔒 261220 「문서를 읽어라」 대신 도구가 규칙을 지킨다 — guards.py (사용자 지시 · team-infra)
     import guards as _g
     def _gerr(kind, msg):
@@ -4422,6 +4432,15 @@ def main() -> int:
               f"**원자료와 대장은 그대로 남긴다.**")
         _pricing = {"vendors": {}}
     annotate_cost(results, _pricing)
+    if args.x_search:                                    # 🆕 261225 결과의 X 링크를 공개 API 로 대조해 본문 끝에 붙인다
+        import guards as _gx2
+        for _r in results:
+            _xl = _gx2.x_verify(_r.get("text") or "")
+            if _xl:
+                _r["text"] = (_r.get("text") or "") + "\n\n## X 링크 대조(fxtwitter)\n" + "\n".join(_xl) + "\n"
+                for _l in _xl:
+                    if _l.startswith("⚠"):
+                        print("  " + _l)
     try:
         import guards as _g2
         for _ln in _g2.failure_help(results):

@@ -16,6 +16,7 @@ import datetime
 import json
 import pathlib
 import re
+import types
 
 HERE = pathlib.Path(__file__).resolve().parent
 STAGES = ("research", "write", "critic", "defense")
@@ -559,6 +560,67 @@ def known_failures(ledger_path, since: str, table=None):
     return {"calls": tot, "failed": sum(byc.values()), "by_kind": dict(byk), "top_failed": byc.most_common(5), "start_rejects": sum(rj.values()), "top_rejects": rj.most_common(5)}
 
 
+# 11 ──────────────────────────────────────────────────────────────────────────
+# 🆕 261225 team-infra(사용자) — 「X 직접 검색」 기본 내장. 같은 날 세 팀이 grok 만 X 를 직접 검색한다는 걸 몰라 헤맸다.
+X_HEADER = ("[X 직접 검색] 웹 검색 말고 X 검색 도구(x_keyword_search·x_semantic_search)를 써라. "
+            "결과 맨 끝에 실제로 쓴 도구 이름을 적어라. 글마다 x.com/<계정>/status/<id> 링크를 달아라.\n\n")
+_X_TASK = re.compile(r"(x\.com/|twitter\.com/|트위터|트윗|\bX\s*(를|에서|검색|게시|포스트)|x_keyword_search|\bX\s+post)", re.I)
+_X_STATUS = re.compile(r"(?:x|twitter)\.com/([A-Za-z0-9_]{1,30})/status/(\d{5,25})", re.I)
+
+
+def x_task(prompt: str) -> bool:
+    return bool(_X_TASK.search(prompt or ""))
+
+
+def x_apply(args, prompt: str):
+    """`--x` — grok·grok-4.7·--web·기한 600 고정, 머리말 삽입. 사다리 칸을 안 줬으면 기능 칸(x_signal)으로 적는다. 새 프롬프트를 돌려준다."""
+    args.vendor = "grok"
+    if not getattr(args, "model", None):
+        args.model = "grok-4.7"
+    args.web = True
+    if not getattr(args, "deadline", None):
+        args.deadline = 600
+    if not (getattr(args, "tier", None) or getattr(args, "level", None) is not None or getattr(args, "rank", None) is not None or (getattr(args, "no_ladder", None) or "").strip()):
+        args.no_ladder = "기능 칸: x_signal"
+    return prompt if prompt.startswith("[X 직접 검색]") else X_HEADER + prompt
+
+
+def x_other_vendor_warning(vendors, prompt: str):
+    bad = [v for v in vendors if v in ("codex", "claude", "agy")]
+    if bad and x_task(prompt):
+        return f"X 과제로 보이는데 {','.join(bad)} 는 X 를 직접 검색하지 못한다(로그인 벽·402로 간접 수집만 한다) — X 직접 검색은 grok 만 된다. `--x` 를 써라."
+    return None
+
+
+def x_verify(text: str, fetch=None, limit: int = 40) -> list:
+    """결과의 x.com/…/status/<id> 를 fxtwitter 공개 API 로 대조 — 줄 목록(실존·날짜 / ⚠ 확인 실패)."""
+    import urllib.request, urllib.error
+    ids = list(dict.fromkeys(m.groups() for m in _X_STATUS.finditer(text or "")))[:limit]
+    if not ids:
+        return []
+    def _fetch(user, sid):
+        req = urllib.request.Request(f"https://api.fxtwitter.com/{user}/status/{sid}", headers={"User-Agent": "fanout-x-check"})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            return {"code": e.code}
+        except Exception:
+            return None
+    fetch = fetch or _fetch
+    out = []
+    for user, sid in ids:
+        j = fetch(user, sid)
+        tw = (j or {}).get("tweet") if isinstance(j, dict) else None
+        if tw:
+            out.append(f"✅ x.com/{user}/status/{sid} — 실존 · {tw.get('created_at', '날짜 미상')} · @{(tw.get('author') or {}).get('screen_name', user)}")
+        elif isinstance(j, dict) and j.get("code") == 404:
+            out.append(f"⚠ 확인 실패 x.com/{user}/status/{sid} — 없는 글(404)이다. ID 를 잘못 적었을 수 있다")
+        else:
+            out.append(f"⚠ 확인 실패 x.com/{user}/status/{sid} — 대조를 못 했다(네트워크·API)")
+    return out
+
+
 # 10 ──────────────────────────────────────────────────────────────────────────
 # 261220 사용자: 「+3 이상은 실패 비용이 어마어마하다 — 중간 기록을 디폴트로」. 레벨 +3 이상(또는 B5~B7 등급)이면 기본으로 켠다. 끄려면 `--no-checkpoint "사유"`.
 CHECKPOINT_FILE = "CHECKPOINT.md"
@@ -634,6 +696,13 @@ def _self_test() -> int:
     assert grok_read_conflict(["grok"], "readonly", "README.md 파일을 읽고 요약하라") and grok_read_conflict(["grok"], "readonly", "src/x.py 를 read_file 로 열어라")
     assert not grok_read_conflict(["grok"], "readonly-project", "README.md 를 읽고 요약하라") and not grok_read_conflict(["codex"], "readonly", "README.md 를 읽고") and not grok_read_conflict(["grok"], "readonly", "한 줄 요약해 줘"); n += 1
     assert sandbox_failure([{"vendor": "codex", "error": "failed to refresh available models: Connection failed"}]) and sandbox_failure([{"vendor": "claude", "text": "Not logged in"}]) and not sandbox_failure([{"vendor": "codex", "error": "timeout"}]); n += 1
+    _xa = types.SimpleNamespace(vendor="claude", model=None, web=False, deadline=None, tier=None, level=None, rank=None, no_ladder=None)
+    assert x_apply(_xa, "찾아라").startswith("[X 직접 검색]") and _xa.vendor == "grok" and _xa.model == "grok-4.7" and _xa.web and _xa.deadline == 600 and _xa.no_ladder == "기능 칸: x_signal"; n += 1
+    assert x_task("x.com/foo/status/123456 를 보라") and x_task("트윗을 찾아라") and not x_task("벚꽃 개화 조건"); n += 1
+    assert x_other_vendor_warning(["codex"], "X를 검색하라") and not x_other_vendor_warning(["grok"], "X를 검색하라") and not x_other_vendor_warning(["codex"], "요약"); n += 1
+    _fx = lambda u, i: {"tweet": {"created_at": "d", "author": {"screen_name": u}}} if i == "1234567" else {"code": 404}
+    _xv = x_verify("a x.com/foo/status/1234567 b https://x.com/bar/status/9999999", fetch=_fx)
+    assert len(_xv) == 2 and _xv[0].startswith("✅") and _xv[1].startswith("⚠ 확인 실패") and x_verify("없음") == []; n += 1
     assert "--vendor agy" in plan("웹 시제품을 만들어 브라우저로 확인", "proj:x") and "--vendor grok" in plan("X 원문 최신 반응 발견", "proj:x"); n += 1
     assert "--tier B2" in pl and "--stage research" in pl and "--write-mode readonly" in pl and "--caller proj:x" in pl; n += 1
     pl = plan("결과를 report.md 로 저장하라", None)

@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-25 — 2.53.0 · `--x` X 직접 검색 기본 내장(team-infra·사용자): ① `--x` = grok·grok-4.7·`--web`·기한 600 고정 + 「X 검색 도구(x_keyword_search·x_semantic_search)를 써라」 머리말 자동, 사다리 칸을 안 줬으면 기능 칸 x_signal 로 기록 ② 결과의 x.com/…/status/<id> 를 fxtwitter 공개 API 로 대조해 본문 끝에 실존·날짜 / `⚠ 확인 실패` 를 붙인다 ③ codex·claude·agy 가 X 과제(x.com 링크·트윗·X 검색)로 불리면 「X 직접 검색은 grok 만 된다 — `--x`」 경고 ④ README 「이상할 때」 표에 증상 한 줄. 실호출: 링크 2/2 실존. 알려진 잡음: `--x` 호출에 「웹 도구 호출 0건」 경고가 같이 뜬다(X 도구는 웹 도구로 안 센다)
+
 ## 2026-12-24 — 2.52.3 · README 의 「🚨 뭔가 이상할 때」(증상별 대응·하면 안 되는 것)를 맨 위로 올렸다(사용자 261224: 주의사항은 프롬프트가 아니라 깃헙에). 내용은 그대로, 자리만
 
 ## 2026-12-23 (1) — 2.52.2 · 대행 창구가 데스크 판단기 호출의 절반을 거부하던 것 고침(team-infra: 416건 중 208건): 데스크 판단기는 caller 를 환경변수 `BRAIN_CALLER` 로 넘기는데 창구 클라이언트가 `--caller` 만 봤다 → 직접 호출과 같게 `--caller` → `BRAIN_CALLER` → `FANOUT_CALLER` 순으로 채운다. caller 모양 제한(`proj:`·`role:` 만)을 풀어 일반 이름도 받는다. `--seats`·`--prefer`·`--max-chars` 도 통과. 시험: `CODEX_SANDBOX=seatbelt BRAIN_CALLER=desk_core --tier B1` 3건 무실패. spool 자체 시험 19
