@@ -163,7 +163,7 @@ def _extract_codex(raw: str) -> dict:
 # 🟢 261114 — **grok·agy 웹 조사가 페이지를 실제로 열었는지 증명 못 했다**(단일 JSON 엔 도구 기록이 없다).
 #    두 CLI 의 스트리밍 출력엔 도구 호출이 URL·검색어째로 남는다(grok `tool_call` · agy `step_update`).
 #    스트리밍으로 받고, 여기서 **옛 단일 JSON 모양으로 접은 뒤** 웹 도구 호출만 `web_trace` 로 뽑는다.
-WEB_TOOL_RE = re.compile(r"web|url|browser|search_web|fetch", re.I)
+WEB_TOOL_RE = re.compile(r"web|url|browser|search_web|fetch|x_keyword_search|x_semantic_search|x_user_search|x_thread", re.I)   # 261225 — X 검색 도구도 웹 도구로 센다(team-infra)
 # 셸로 가져온 것도 웹 접속이다(261114 실측: agy 가 `curl -s https://…` 로 페이지를 읽었다 — 이름 필터만 보면 0건).
 SHELL_NET_RE = re.compile(r"\b(curl|wget|http)\b|https?://", re.I)
 
@@ -398,6 +398,12 @@ def _self_test() -> None:
     assert _a["text"] == "답" and _a["web_trace"][0]["arg"] == "https://e.com" and _a["web_trace"][0]["ok"], _a
     _cs = _as.replace('"read_url"', '"run_command"').replace('"Url": "https://e.com"', '"CommandLine": "curl -s https://e.com"')
     assert extract("agy", _cs)["web_trace"], "셸 curl 웹 접속을 못 센다"
+    _xs = "\n".join(json.dumps(x) for x in (
+        {"type": "tool_call", "toolCallId": "x", "toolName": "x_keyword_search", "rawInput": {"query": "claude code"}},
+        {"type": "tool_call_update", "toolCallId": "x", "status": "completed"},
+        {"type": "text", "data": "답"},
+        {"type": "end", "stopReason": "end_turn", "usage": {"output_tokens": 1}, "total_cost_usd": 0.01, "modelUsage": {"grok-4.7-build": {"costUSD": 0.01}}}))
+    assert extract("grok", _xs)["web_trace"] and extract("grok", _xs)["web_trace"][0]["tool"] == "x_keyword_search", "X 검색 도구를 웹 도구로 못 센다"
     assert not extract("agy", _as.replace('"read_url"', '"run_command"').replace('"Url": "https://e.com"', '"CommandLine": "ls"'))["web_trace"]
     assert extract("agy", '{"event":"init"}\n{"event":"step_update","step_update":{}}')["error"], "끊긴 agy 스트림을 성공으로 센다"
 
