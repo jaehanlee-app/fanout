@@ -45,6 +45,7 @@ tags: []
 | `TypeError: 'str' object does not support item assignment` | 위 안내대로 판을 확인한다. | AI가 실패했다고 바로 믿고 다른 AI로 바꾸기 |
 | AI가 웹·도구를 안 쓴 것 같다 · `⚠️ 웹 도구 호출 0건` | `summary.json`의 `web_trace`나 `--out`에 남은 도구 사용 기록을 본다. 웹 도구 호출이 0건이면 웹에서 가져온 자료가 없다. | 답에 있는 주소나 인용 개수만으로 판단하기 |
 | X(트위터)가 로그인 벽·402로 막히거나 간접 수집만 된다 | `--x` 를 붙인다(grok이 X 검색 도구로 직접 찾고, 결과의 x.com 링크는 실존 대조가 붙는다) | codex·claude·agy 로 X 를 읽히려 되풀이하지 않는다 |
+| 샌드박스 안에서 codex가 `failed to refresh available models`로, claude가 `Not logged in`으로 죽는다 | `--via-spool`을 붙인다(샌드박스 밖 데몬 `src/spool.py --daemon`이 fanout만 대신 부른다. 샌드박스 안이면 자동). 읽기 전용·격리 모드만 된다 | 같은 호출을 되풀이하거나 샌드박스를 넓히지 않는다 |
 
 **반드시 지킬 것**
 
