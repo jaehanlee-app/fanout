@@ -7,7 +7,7 @@
  "vendors": {
   "claude": {
    "_확인법": "실호출 (목록 명령 없음)",
-   "_확인일": "260930",
+   "_확인일": "261225",
    "_CLI": "2.1.311 (261206 haiku 실호출 확인)",
    "models": {
     "claude-fable-5": {
@@ -105,6 +105,28 @@
       "xhigh",
       "max"
      ]
+    },
+    "claude-opus-5-6": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "261225",
+     "_확인": "🟢 실호출 통과(low·max 두 칸, `modelUsage` 가 claude-opus-5-6). 사다리 좌표는 audit 측정 대기"
+    },
+    "claude-sonnet-5-6": {
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "_확인일": "261225",
+     "_확인": "🟢 실호출 통과(`--probe`, 응답 '2'). 노력 칸은 5-5 와 같다고 가정(high 이하만 실호출 안 함). 사다리 좌표는 audit 측정 대기"
     }
    },
    "_주의": "⚠️ **보고 문자열에 버전이 안 담기는 이름이 있다.** `haiku` 는 `claude-haiku-4-5-20251001` 로 날짜가 붙는데 `fable` 은 `claude-fable-5` 그대로 돌아온다 — **요청을 되울릴 뿐이라 무엇이 돌았는지 보고로는 못 가른다.** 그래서 **명시적 이름을 쓴다**(`claude-fable-5` 와 `claude-fable-5-1` 은 서로 다른 이름으로 각각 살아 있다 — 260902 확인). 🔴 **260910 — `--effort` 에 모르는 값을 주면 claude 는 경고만 하고 기본값으로 돈다**(거절하지 않는다): *\"Warning: Unknown --effort value 'banana' — ignoring it and using the default effort.\"* 경고는 **stderr** 로 가고 우리는 요청한 노력을 대장에 적는다 — **표가 낡으면 기록과 실제가 어긋난다.** 그래서 이 표를 호출 전에 대조한다. 🟢 **260923 CLI 2.1.280 회귀 확인** — 기존 여섯 모델 전부 정상이고 `modelUsage` 로 신원까지 맞췄다. `claude-mythos-5-1` 은 이 계정에서 안 열린다(등재하지 않았다)."
@@ -259,7 +281,7 @@
   },
   "agy": {
    "_확인법": "`agy models` (**정본 목록이 있는 유일한 벤더**)",
-   "_확인일": "261206",
+   "_확인일": "261225",
    "_CLI": "1.5.25",
    "models": {
     "gemini-3.7-flash": {
@@ -370,6 +392,15 @@
      "_기원": "Google",
      "_좌표없음": "⚠️ **사다리 좌표가 없다** — `_meta/MODEL_CHOICE.md` 는 잰 모델만 싣는다. **새 모델이 옛 모델의 자리를 물려받지 않는다**(<주소> 260910). 부르는 것은 자유이나 **배정 근거로 인용하지 마라.** 측정은 `<주소>` 소관이다.",
      "_확인": "🟢 **261206 등재** — agy CLI 1.5.25 `agy models` 에 low·medium·high 로 나온다. low 실호출 통과(<주소>, mmi). 단가는 `config/pricing.json` 에 없다."
+    },
+    "gemini-helium": {
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "_확인일": "261225",
+     "_확인": "🟢 `agy models` 에 새로 있다 — `--effort high` 실호출 통과. ⚠️ `xhigh` 는 목록에 있는데 실호출이 한 번 실패했다(원인 미확인) — low·medium·high 만 연다. 사다리 좌표는 audit 측정 대기"
     }
    },
    "_주의": "⚠️ **목록이 바뀐다** — 260828 에 있던 `gemini-3.5-flash`·`gemini-3.5-flash-lite` 가 260902 에 없다. `agy` 는 **노력을 모델명 접미로** 표현하므로 `agy models` 출력에서 접미를 뺀 형태로 적었다. 접미 있는 이름과 `--effort` 를 함께 주면 종료코드 1 로 거부된다. 🔴 261004 — `claude-sonnet-4-6`·`claude-opus-4-6-thinking` 이 목록에서 **사라져** 뺐다. 5.5 두 모델이 들어왔다."

@@ -145,7 +145,7 @@ def probe(vendor: str, model: str) -> int:
     r = subprocess.run(
         [sys.executable, str(HERE.parent / "src" / "fanout.py"), "--vendor", vendor,
          "--model", model, "-p", "1+1 은? 숫자만.", "--no-verify",
-         "--allow-unlisted-model", "--out", out_dir],
+         "--allow-unlisted-model", "--no-ladder", "모델 확인(models_check)", "--caller", "<주소>", "--out", out_dir],
         capture_output=True, text=True, timeout=600)
     txt = pathlib.Path(out_dir, f"{vendor}.txt")
     body = txt.read_text(encoding="utf-8", errors="replace")[:200] if txt.exists() else ""
