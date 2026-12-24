@@ -11,6 +11,40 @@ tags: []
 
 # fanout — AI 하위 에이전트를 부르는 도구
 
+## 🚨 뭔가 이상할 때
+
+실패하면 도구가 아래 표에서 같은 증상의 줄을 보여 준다.
+곧 같은 날 같은 증상으로 다시 부르려면 표대로 고친 뒤 `--ack-fix <사례번호>`를 붙여야 한다.
+실패할 때 도구가 `🧭 사례 N`으로 알려 준다.
+기본 출력은 짧다. 접힌 안내까지 보려면 `--verbose`를 붙인다.
+
+`python3 src/fanout.py --version`을 `CHANGELOG.md` 맨 위 판과 비교한다. 낮으면 이미 고친 문제일 수 있으니 최신 사본(`/Users/<you>/Brain/Code/d260817_multivendor_cli_wiring/src/fanout.py`)으로 다시 부른다.
+
+| 증상 | 할 일 | 하지 말 것 |
+|---|---|---|
+| grok `docker.sock … endpoint is a symlink … Refusing to start` · `stopReason: cancelled` | 사다리의 다른 칸을 쓴다(이 기기에서 grok 읽기 전용이 시작을 거부하는 경우). | 같은 조건으로 다시 부르기 |
+| agy의 🛡 agy: 대신 `⚠️ agy: 커널 샌드박스를 못 세웠다` | macOS 기기에서 읽기 전용만 쓴다(isolated는 거절된다). | 다른 옵션으로 쓰기를 강제로 시키기 |
+| 로그 0바이트 · 결과 폴더 없음 | `&`로 뒤에서 돌리지 말고 앞에서 다시 불러 화면의 오류를 읽는다. `--rank`는 1~5 중 하나인지 본다. | 종료 번호가 0인 것만 보고 성공으로 여기기 |
+| codex에 --browser/--mcp를 주면 `본문 없음 · error: the argument '--approve-for-me' cannot be used with '--sandbox'` | 위 안내대로 판을 확인한다. | 옵션을 빼거나 `--dangerously-bypass-…`로 바꾸기 |
+| `Eligibility check failed: Your current account is not eligible for Antigravity` · `Account verification is required for your personal Antigravity plan` | 사용자가 `agy logout` → `agy login`을 한다. 크롬에서 계정을 고른다. 「Google을 통해 다운로드한 앱인지 확인」을 거쳐 로그인한다. 또 막히면 오류의 `accounts.google.com/v3/signin/continue` 주소에서 본인 확인을 하고 다시 로그인한다. `agy login --status`가 `(Google AI Pro)`인지 확인한다. | 로그인·본인 확인을 대신 하거나 다른 계정으로 돌리기 |
+| `본문 없음 · stderr: Reading additional input from stdin...` · `기대 산출 검증 실패` | 위 안내대로 판을 확인한다. `--expect-file`로 지정한 파일이 모두 있으면 화면에 답이 없어도 성공이다. 파일이 없으면 요청 글과 지정한 파일 이름을 맞춘다. | 파일이 이미 있는데 `--deadline`만 늘려 다시 부르기 |
+| 직원(샌드박스) 안에서 codex가 `failed to refresh available models: Connection failed` · `workspace routing discovery failed` | 직원 샌드박스가 codex의 연결을 막는다(mimo는 된다). 되풀이하지 말고 도구가 알려 주는 mimo 명령으로 부른다. | 같은 호출을 여러 번 되풀이하기, 인터넷이 닫혔다고 단정하기 |
+| `429 Too Many Requests` · `rate limit` | 짧은 시간에 너무 많이 불렀다. 도구가 자동으로 기다렸다 다시 부른다. 계속 나면 동시에 부르는 수를 줄이고 `scripts/ledger.py --rate-watch`로 확인한다. | 한도를 다 썼다고 보고 다른 AI로 바꾸기 |
+| `모르는 모델이다:` 'X' | `python3 scripts/models_check.py --probe <벤더> X`로 확인한다. 쓸 수 있으면 `config/models.json`에 넣는다. | 모델 목록을 지우거나 다른 모델로 바꿔치기 |
+| `does not support this model; version` N 이상 필요 · `not supported when using Codex with a ChatGPT account` | 모델 이름 철자부터 확인한다. 해당 AI의 실행 프로그램을 최신으로 올린다(codex는 ChatGPT.app). 프로그램 판을 기록한다. | 다른 모델로 몰래 바꾸기, 계정 문제라고 바로 믿기 |
+| 결과물이 유난히 짧다(수십~수백 자) | 답을 직접 읽고 오류 문구인지 확인한다. | 그대로 다음 단계에 넘기기 |
+| 비용이 `미제공` | `scripts/ledger.py`에서 실패 건수와 모델별 단가를 확인한다. | 비용을 0으로 계산하기 |
+| 시간 초과(보통 1200초, 최상위 2400초) · 시간 초과인데 결과물 0자 | `scripts/ledger.py --timeout-watch`로 원인을 살핀다. `summary.json`의 `partial_raw`에서 남은 조각을 찾는다. 일을 쪼갠다. | 통째로 다시 부르거나 시간만 늘리기 |
+| codex가 짧은 중간 보고로 끝났는데 판정 - | 위 안내대로 판을 확인한다. `summary.json`에서 성공·실패 기록을 본다. | 정상 결과로 사용하기 |
+| `You've hit your individual spend limit` · `402 balance exhausted` | 한도를 다 썼다. 사용자에게 알리고 충전되거나 한도가 돌아올 때까지 기다린다. | AI가 고장 났다고 바로 믿기, 다른 AI로 몰래 바꾸기 |
+| agy가 readonly-project인데 파일을 썼다 | 위 안내대로 판을 확인한다. agy의 `readonly-project`와 `--web`은 함께 쓰지 않는다. | 파일 쓰기가 막혔는지 확인하기 전에 원본 맡기기 |
+| agy가 5분에서 끊긴다(`print timeout after 5m0s`) · --deadline보다 오래 걸렸다 | 최신 판에서 고쳐졌다. 위 안내대로 판을 확인한다. | AI를 바꾸거나 시간 제한만 늘리기 |
+| 긴 정상 결과물이 `미완주 의심` | 최신 판에서 고쳐졌다. 위 안내대로 판을 확인한다. | 모든 의심 표지를 무시하기 |
+| codex가 0초에 `Can't find codex in PATH` | 위 안내대로 판을 확인한다. 그래도 안 되면 `find /Applications/ChatGPT.app -name codex -type f`로 실행 파일을 찾아 알려 준다. | 한도를 다 썼거나 장애가 났다고 바로 믿기 |
+| 거절 사유가 `WARN config: …`로만 보인다 | 위 안내대로 판을 확인한다. `--out` 폴더의 `<벤더>.stderr.txt`에서 오류 원문을 읽는다. | 원인을 모른 채 AI를 바꾸기 |
+| `TypeError: 'str' object does not support item assignment` | 위 안내대로 판을 확인한다. | AI가 실패했다고 바로 믿고 다른 AI로 바꾸기 |
+| AI가 웹·도구를 안 쓴 것 같다 · `⚠️ 웹 도구 호출 0건` | `summary.json`의 `web_trace`나 `--out`에 남은 도구 사용 기록을 본다. 웹 도구 호출이 0건이면 웹에서 가져온 자료가 없다. | 답에 있는 주소나 인용 개수만으로 판단하기 |
+
 **반드시 지킬 것**
 
 - 조사, 집필, 비판, 변호는 한 단계씩 따로 부른다.
@@ -86,40 +120,6 @@ python3 src/fanout.py --caller "<내 주소>" --tier B1 --stage research -p "바
 - [ ] `--tier B?` 또는 `--level L --rank N`을 붙였나? 사다리에 없는 모델에만 `--no-ladder "사유"`를 붙인다. `--vendor`로 직접 부르면서 `--level`·`--rank`만 주면 시작 전에 거부된다(라벨뿐이라 모델·노력이 기본값으로 돈다) — `--tier B?`를 쓰거나 `--model`·`--effort`를 같이 준다. 칸을 정하지 않으면 호출을 거부한다.
 - [ ] 요청 글(프롬프트) 파일의 맨 앞 `---` 줄을 뺐나?
 - [ ] 실패했나? 짐작하지 말고 `--version`과 아래 표부터 본다.
-
-## 🚨 뭔가 이상할 때
-
-실패하면 도구가 아래 표에서 같은 증상의 줄을 보여 준다.
-곧 같은 날 같은 증상으로 다시 부르려면 표대로 고친 뒤 `--ack-fix <사례번호>`를 붙여야 한다.
-실패할 때 도구가 `🧭 사례 N`으로 알려 준다.
-기본 출력은 짧다. 접힌 안내까지 보려면 `--verbose`를 붙인다.
-
-`python3 src/fanout.py --version`을 `CHANGELOG.md` 맨 위 판과 비교한다. 낮으면 이미 고친 문제일 수 있으니 최신 사본(`/Users/<you>/Brain/Code/d260817_multivendor_cli_wiring/src/fanout.py`)으로 다시 부른다.
-
-| 증상 | 할 일 | 하지 말 것 |
-|---|---|---|
-| grok `docker.sock … endpoint is a symlink … Refusing to start` · `stopReason: cancelled` | 사다리의 다른 칸을 쓴다(이 기기에서 grok 읽기 전용이 시작을 거부하는 경우). | 같은 조건으로 다시 부르기 |
-| agy의 🛡 agy: 대신 `⚠️ agy: 커널 샌드박스를 못 세웠다` | macOS 기기에서 읽기 전용만 쓴다(isolated는 거절된다). | 다른 옵션으로 쓰기를 강제로 시키기 |
-| 로그 0바이트 · 결과 폴더 없음 | `&`로 뒤에서 돌리지 말고 앞에서 다시 불러 화면의 오류를 읽는다. `--rank`는 1~5 중 하나인지 본다. | 종료 번호가 0인 것만 보고 성공으로 여기기 |
-| codex에 --browser/--mcp를 주면 `본문 없음 · error: the argument '--approve-for-me' cannot be used with '--sandbox'` | 위 안내대로 판을 확인한다. | 옵션을 빼거나 `--dangerously-bypass-…`로 바꾸기 |
-| `Eligibility check failed: Your current account is not eligible for Antigravity` · `Account verification is required for your personal Antigravity plan` | 사용자가 `agy logout` → `agy login`을 한다. 크롬에서 계정을 고른다. 「Google을 통해 다운로드한 앱인지 확인」을 거쳐 로그인한다. 또 막히면 오류의 `accounts.google.com/v3/signin/continue` 주소에서 본인 확인을 하고 다시 로그인한다. `agy login --status`가 `(Google AI Pro)`인지 확인한다. | 로그인·본인 확인을 대신 하거나 다른 계정으로 돌리기 |
-| `본문 없음 · stderr: Reading additional input from stdin...` · `기대 산출 검증 실패` | 위 안내대로 판을 확인한다. `--expect-file`로 지정한 파일이 모두 있으면 화면에 답이 없어도 성공이다. 파일이 없으면 요청 글과 지정한 파일 이름을 맞춘다. | 파일이 이미 있는데 `--deadline`만 늘려 다시 부르기 |
-| 직원(샌드박스) 안에서 codex가 `failed to refresh available models: Connection failed` · `workspace routing discovery failed` | 직원 샌드박스가 codex의 연결을 막는다(mimo는 된다). 되풀이하지 말고 도구가 알려 주는 mimo 명령으로 부른다. | 같은 호출을 여러 번 되풀이하기, 인터넷이 닫혔다고 단정하기 |
-| `429 Too Many Requests` · `rate limit` | 짧은 시간에 너무 많이 불렀다. 도구가 자동으로 기다렸다 다시 부른다. 계속 나면 동시에 부르는 수를 줄이고 `scripts/ledger.py --rate-watch`로 확인한다. | 한도를 다 썼다고 보고 다른 AI로 바꾸기 |
-| `모르는 모델이다:` 'X' | `python3 scripts/models_check.py --probe <벤더> X`로 확인한다. 쓸 수 있으면 `config/models.json`에 넣는다. | 모델 목록을 지우거나 다른 모델로 바꿔치기 |
-| `does not support this model; version` N 이상 필요 · `not supported when using Codex with a ChatGPT account` | 모델 이름 철자부터 확인한다. 해당 AI의 실행 프로그램을 최신으로 올린다(codex는 ChatGPT.app). 프로그램 판을 기록한다. | 다른 모델로 몰래 바꾸기, 계정 문제라고 바로 믿기 |
-| 결과물이 유난히 짧다(수십~수백 자) | 답을 직접 읽고 오류 문구인지 확인한다. | 그대로 다음 단계에 넘기기 |
-| 비용이 `미제공` | `scripts/ledger.py`에서 실패 건수와 모델별 단가를 확인한다. | 비용을 0으로 계산하기 |
-| 시간 초과(보통 1200초, 최상위 2400초) · 시간 초과인데 결과물 0자 | `scripts/ledger.py --timeout-watch`로 원인을 살핀다. `summary.json`의 `partial_raw`에서 남은 조각을 찾는다. 일을 쪼갠다. | 통째로 다시 부르거나 시간만 늘리기 |
-| codex가 짧은 중간 보고로 끝났는데 판정 - | 위 안내대로 판을 확인한다. `summary.json`에서 성공·실패 기록을 본다. | 정상 결과로 사용하기 |
-| `You've hit your individual spend limit` · `402 balance exhausted` | 한도를 다 썼다. 사용자에게 알리고 충전되거나 한도가 돌아올 때까지 기다린다. | AI가 고장 났다고 바로 믿기, 다른 AI로 몰래 바꾸기 |
-| agy가 readonly-project인데 파일을 썼다 | 위 안내대로 판을 확인한다. agy의 `readonly-project`와 `--web`은 함께 쓰지 않는다. | 파일 쓰기가 막혔는지 확인하기 전에 원본 맡기기 |
-| agy가 5분에서 끊긴다(`print timeout after 5m0s`) · --deadline보다 오래 걸렸다 | 최신 판에서 고쳐졌다. 위 안내대로 판을 확인한다. | AI를 바꾸거나 시간 제한만 늘리기 |
-| 긴 정상 결과물이 `미완주 의심` | 최신 판에서 고쳐졌다. 위 안내대로 판을 확인한다. | 모든 의심 표지를 무시하기 |
-| codex가 0초에 `Can't find codex in PATH` | 위 안내대로 판을 확인한다. 그래도 안 되면 `find /Applications/ChatGPT.app -name codex -type f`로 실행 파일을 찾아 알려 준다. | 한도를 다 썼거나 장애가 났다고 바로 믿기 |
-| 거절 사유가 `WARN config: …`로만 보인다 | 위 안내대로 판을 확인한다. `--out` 폴더의 `<벤더>.stderr.txt`에서 오류 원문을 읽는다. | 원인을 모른 채 AI를 바꾸기 |
-| `TypeError: 'str' object does not support item assignment` | 위 안내대로 판을 확인한다. | AI가 실패했다고 바로 믿고 다른 AI로 바꾸기 |
-| AI가 웹·도구를 안 쓴 것 같다 · `⚠️ 웹 도구 호출 0건` | `summary.json`의 `web_trace`나 `--out`에 남은 도구 사용 기록을 본다. 웹 도구 호출이 0건이면 웹에서 가져온 자료가 없다. | 답에 있는 주소나 인용 개수만으로 판단하기 |
 
 ## 모드 고르기
 
