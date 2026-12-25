@@ -4448,6 +4448,9 @@ def main() -> int:
         if _g2.sandbox_failure(results) and not os.environ.get("FANOUT_IN_SPOOL") and not args.via_spool and _spool.daemon_alive():
             print("  🔁 샌드박스가 막아 죽었다 — 대행 창구로 다시 맡긴다")   # 261222 감지가 빗나가도 되돌린다
             return _spool.client_run(args, _prompt0)
+        _h403 = _g2.codex_403_hint(results)
+        if _h403:
+            print("  " + _h403)
         _sh = _g2.sandbox_codex_hint(results)
         if _sh:
             print("  " + _sh)

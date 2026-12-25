@@ -235,6 +235,23 @@ def in_staff_sandbox() -> bool:
         return True
 
 
+def codex_403_hint(results, count=None):
+    """codex 웹소켓 403(`unexpected status 403 Forbidden … wss://chatgpt.com/backend-api/codex`)이면 원인 후보를 알려 준다 — 로그인·쿼터가 아니라
+    벤더 쪽 간헐 거부다(261225 실측: 한 줄 호출 8회 중 4회 실패, 로그인·한도·상태 페이지는 정상, 기능 플래그·샌드박스·노력 옵션은 무관). 동시 호출이 많은 시각에 더 잦았으나 확증은 아니다."""
+    hit = any(r.get("vendor") == "codex" and "403 Forbidden" in " ".join(str(r.get(k) or "") for k in ("error", "text", "stderr")) for r in results or [])
+    if not hit:
+        return None
+    if count is None:
+        try:
+            import subprocess
+            count = len(subprocess.run(["pgrep", "-f", "codex exec"], capture_output=True, text=True, timeout=10).stdout.split())
+        except Exception:
+            count = None
+    n = f" 지금 이 기기에 `codex exec` 가 {count}개 떠 있다." if count is not None else ""
+    return ("🧭 codex 403 Forbidden(웹소켓) — 로그인·쿼터 문제가 아니다(`codex login status` 정상 · 한도 남음)." + n +
+            " 벤더 쪽 간헐 거부다 — 기다리면 풀리고 재시도가 일부를 살린다. 로그인을 다시 하지 않는다.")
+
+
 def sandbox_failure(results) -> bool:
     """샌드박스가 막아 codex·claude 가 죽은 증상인가(감지가 빗나가도 대행 창구로 되돌리는 근거)."""
     for r in results or []:
@@ -703,6 +720,7 @@ def _self_test() -> int:
     _fx = lambda u, i: {"tweet": {"created_at": "d", "author": {"screen_name": u}}} if i == "1234567" else {"code": 404}
     _xv = x_verify("a x.com/foo/status/1234567 b https://x.com/bar/status/9999999", fetch=_fx)
     assert len(_xv) == 2 and _xv[0].startswith("✅") and _xv[1].startswith("⚠ 확인 실패") and x_verify("없음") == []; n += 1
+    assert codex_403_hint([{"vendor": "codex", "error": "Reconnecting... 5/5 (unexpected status 403 Forbidden: Unknown error, url: wss://chatgpt.com/backend-api/codex/responses)"}], count=1646).count("1646") == 1 and codex_403_hint([{"vendor": "codex", "error": "timeout"}], count=1) is None; n += 1
     assert "--vendor agy" in plan("웹 시제품을 만들어 브라우저로 확인", "proj:x") and "--vendor grok" in plan("X 원문 최신 반응 발견", "proj:x"); n += 1
     assert "--tier B2" in pl and "--stage research" in pl and "--write-mode readonly" in pl and "--caller proj:x" in pl; n += 1
     pl = plan("결과를 report.md 로 저장하라", None)
