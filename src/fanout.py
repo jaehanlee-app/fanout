@@ -52,6 +52,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(_find_up("scripts", "extract_response.py")))
 
 import vendors
+import slots as _slots
 from version import TOOL_VERSION  # noqa: E402
 from extract_response import check_limit, extract  # noqa: E402
 
@@ -485,7 +486,8 @@ ERR_KINDS = (
     #    「한도」 = 주간·월간 몫이 바닥(기다려도 리셋 전엔 안 풀림) · 「속도」 = 분당 처리 상한(잠깐 쉬면 풀림).
     #    ⚠️ 순서가 뜻이다 — `429 quota exhausted`(mimo) 는 **한도**다. 한도 문구를 먼저 본다.
     ("한도", ("한도", "quota", "usage limit", "402", "balance exhausted", "spend limit", "credits balance is too low")),
-    ("속도", ("too many requests", "rate limit", "rate_limit", "ratelimit", "429", "overloaded", "529")),
+    ("속도", ("too many requests", "rate limit", "rate_limit", "ratelimit", "429", "overloaded", "529",
+             "unexpected status 403 forbidden")),   # 261225 codex 웹소켓 403 — 한도·로그인이 아니라 간헐 거부, 쉬었다 다시 건다
     ("인증", ("인증", "login", "unauthorized", "401", "not authenticated")),
     ("노력", ("unknown effort level", "effort value", "is not supported with the")),
     ("모델", ("모르는 모델", "못 부른다", "model", "안 받는다")),
@@ -1748,7 +1750,8 @@ def _call_with_retry_inner(vendor, prompt, opts, budget, limits, verify, retries
         _left_txt = f"{int(deadline - (time.time() - t_start))}초" if deadline else "상한 없음"
         print(f"  ▶ {vendor} 시도 {len(attempts) + 1}/{retries + 1} · 한 시도 상한 {_to}초 · 벽시계 남은 {_left_txt}",
               file=sys.stderr, flush=True)
-        got = call_once(vendor, prompt, opts, _to)
+        with _slots.hold(vendor, (limits.get("max_concurrent") or {}).get(vendor), log=lambda m: print(m, file=sys.stderr, flush=True)):
+            got = call_once(vendor, prompt, opts, _to)
         if got.get("error"):
             print(f"  ✖ {vendor} 시도 {len(attempts) + 1}/{retries + 1} 실패 · 경과 {int(got.get('elapsed') or 0)}초 · "
                   f"{str(got['error'])[:100]}", file=sys.stderr, flush=True)
@@ -2406,6 +2409,7 @@ def _cancelled_self_test():
     assert not is_definitive(cancelled["error"])
     assert err_kind("429 quota exhausted") == "한도"
     assert err_kind("429 too many requests") == "속도"
+    assert err_kind("Reconnecting... 5/5 (unexpected status 403 Forbidden: Unknown error, url: wss://chatgpt.com/backend-api/codex/responses)") == "속도", "codex 403 이 속도 갈래가 아니다"
     assert prompt_hash("abc") == "a9993e364706"
     opts = {"write_mode": "isolated", "web": True, "max_chars": None}
     with mock.patch(__name__ + ".call_once", return_value={**cancelled, "vendor": "grok", "elapsed": 0}) as call:

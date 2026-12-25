@@ -45,7 +45,7 @@ tags: []
 | `TypeError: 'str' object does not support item assignment` | 위 안내대로 판을 확인한다. | AI가 실패했다고 바로 믿고 다른 AI로 바꾸기 |
 | AI가 웹·도구를 안 쓴 것 같다 · `⚠️ 웹 도구 호출 0건` | `summary.json`의 `web_trace`나 `--out`에 남은 도구 사용 기록을 본다. 웹 도구 호출이 0건이면 웹에서 가져온 자료가 없다. | 답에 있는 주소나 인용 개수만으로 판단하기 |
 | X(트위터)가 로그인 벽·402로 막히거나 간접 수집만 된다 | `--x` 를 붙인다(grok이 X 검색 도구로 직접 찾고, 결과의 x.com 링크는 실존 대조가 붙는다) | codex·claude·agy 로 X 를 읽히려 되풀이하지 않는다 |
-| codex가 `unexpected status 403 Forbidden`(wss://chatgpt.com/backend-api/codex)으로 재연결 5/5 실패한다 | 로그인·한도 문제가 아니다(`codex login status` 정상·한도 남음·상태 페이지 정상). 벤더 쪽 간헐 거부로 보인다 — 261225 한 줄 호출 8회 중 4회 실패했다. 웹소켓 끄기·`--ephemeral`·샌드박스·노력 옵션을 바꿔도 안 풀린다. 몇 분 뒤 다시 걸고, 무인 회차는 `--retries`를 둔다 | 로그인을 다시 하거나 키를 만지지 않는다 |
+| codex가 `unexpected status 403 Forbidden`(wss://chatgpt.com/backend-api/codex)으로 재연결 5/5 실패한다 | 로그인·한도 문제가 아니다(`codex login status` 정상·한도 남음·상태 페이지 정상). 벤더 쪽 간헐 거부로 보인다. fanout이 알아서 쉬었다(15초→30초) 다시 건다(🐢 줄)·이 기기의 codex 동시 호출은 12개로 묶는다(`config/limits.json` `max_concurrent`, 근거: 대장 11,437건에서 동시 15개까지 실패 1~2%, 16개부터 5~12%). 자리가 다 차면 ⏳ 줄이 뜨고 빈자리를 기다린다. 웹소켓 끄기·`--ephemeral`·샌드박스·노력 옵션은 효과가 없었다 | 로그인을 다시 하거나 키를 만지지 않는다 |
 | 샌드박스 안에서 codex가 `failed to refresh available models`로, claude가 `Not logged in`으로 죽는다 | `--via-spool`을 붙인다(샌드박스 밖 데몬 `src/spool.py --daemon`이 fanout만 대신 부른다. 샌드박스 안이면 자동). 읽기 전용·격리 모드만 된다 | 같은 호출을 되풀이하거나 샌드박스를 넓히지 않는다 |
 | 샌드박스 안에서 안드로이드 서명·에뮬레이터·adb가 막힌다(종료 132, 서명 키를 못 읽음) | `python3 src/android_spool.py --app <앱이름> --apk <Brain/Code/ 아래 .apk> --tasks sign,install,test,screenshot` — 샌드박스 밖 데몬이 서명(키는 데몬만)·설치·실행 스모크·스크린샷을 하고 결과 폴더를 알려 준다. 데몬이 없으면 `--status` | 키 파일을 직접 읽거나 복사하려 하지 않는다. APK는 `Code/` 밖 경로를 받지 않는다. (실측: 에뮬레이터가 꺼진 상태에서 서명·부팅·설치·실행·스크린샷까지 약 130초) |
 
