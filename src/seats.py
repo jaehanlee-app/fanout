@@ -299,8 +299,10 @@ def _self_test() -> int:
     known = {"codex": {"gpt-6.1-sol": {"efforts": ["low", "medium", "high", "xhigh", "max"]},
                        "gpt-6.2-sol": {"efforts": ["low", "medium", "high", "xhigh", "max"]}},
              "mimo": {"mimo-v2.6-pro": {"efforts": []}},
-             "claude": {"claude-haiku-5-5": {"efforts": ["low", "medium", "high", "xhigh", "max"]}},
-             "agy": {"gemini-3.7-flash": {"efforts": ["low", "medium", "high"]}},
+             "claude": {"claude-haiku-5-5": {"efforts": ["low", "medium", "high", "xhigh", "max"]},
+                        "claude-sonnet-5-6": {"efforts": ["low", "medium", "high", "xhigh", "max"]},
+                        "claude-opus-5-6": {"efforts": ["low", "medium", "high", "xhigh", "max"]}},
+             "agy": {"gemini-3.7-flash": {"efforts": ["low", "medium", "high"]}, "gemini-helium": {"efforts": ["low", "medium", "high"]}},
              "grok": {"grok-4.6": {"efforts": ["low", "medium", "high", "xhigh"]}}}
     assert resolve_cell("sol 6.1|medium", "OpenAI", known) == {"vendor": "codex", "model": "gpt-6.1-sol", "effort": "medium"}; n += 1
     assert resolve_cell("mimo 2.6 pro|none", "Xiaomi", known)["effort"] is None; n += 1

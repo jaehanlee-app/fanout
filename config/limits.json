@@ -77,10 +77,10 @@
       "_주의": "CLI 목록의 이름은 grok-4.6 인데 modelUsage 는 grok-4.6-build 로 보고한다 — 지정할 때는 목록 이름을 쓴다."
     },
     "agy": {
-      "model": "gemini-4-hydrogen",
+      "model": "gemini-helium",
       "effort": "low",
       "_왜_명시하나": "⚠️ agy 만 어느 모델이 돌았는지 보고하지 않는다. 명시하지 않으면 비용 환산이 '기본 모델이 무엇이다'라는 가정 위에 선다. 명시하면 가정이 사라진다.",
-      "_bare_모델명": "🔴 261014 — 옛 기본 `gemini-3.7-flash` 가 agy 에서 사라져 **모델 없이 부르면 실패**했다. `gemini-3.8-flash`(low·medium·high)로 바꿨다. 🔴 261206 — agy CLI 1.5.25 에서 `gemini-3.8-flash`·`gemini-4-argon` 도 사라져(`--effort is not supported` 로 거절) 기본을 `gemini-4-hydrogen` 으로 바꿨다."
+      "_bare_모델명": "🔴 261014 — 옛 기본 `gemini-3.7-flash` 가 agy 에서 사라져 **모델 없이 부르면 실패**했다. `gemini-3.8-flash`(low·medium·high)로 바꿨다. 🔴 261206 — agy CLI 1.5.25 에서 `gemini-3.8-flash`·`gemini-4-argon` 도 사라져(`--effort is not supported` 로 거절) 기본을 `gemini-4-hydrogen` 으로 바꿨다. 🔴 261225 — 사다리 r23 에 hydrogen 칸이 없어 기본을 사다리 칸 `gemini-helium|low`(-4)로 바꿨다."
     },
     "codex": {
       "model": "gpt-6.1-terra",
