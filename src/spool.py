@@ -146,6 +146,7 @@ def daemon_loop(base: pathlib.Path | None = None, once: bool = False, poll: floa
     base = base or spool_dir()
     d = _dirs(base)
     sem = threading.Semaphore(CONCURRENCY)
+    last_clean = [0.0]
     running = set()
     lock = threading.Lock()
 
@@ -177,15 +178,23 @@ def daemon_loop(base: pathlib.Path | None = None, once: bool = False, poll: floa
         if once and not running:
             return
         time.sleep(poll)
-        # 오래된 산출·요청 청소(3일)
-        if int(time.time()) % 600 == 0:
-            for sub in ("res", "work", "out"):
-                for q in d[sub].iterdir():
-                    try:
-                        if time.time() - q.stat().st_mtime > 3 * 86400:
-                            shutil.rmtree(q, ignore_errors=True) if q.is_dir() else q.unlink()
-                    except OSError:
-                        pass
+        if time.time() - last_clean[0] > 3600:      # 261225 — 옛 판은 `% 600 == 0` 이라 거의 안 돌았다
+            last_clean[0] = time.time()
+            cleanup_old(d)
+
+
+def cleanup_old(d: dict, days: int = 3) -> int:
+    """res·work·out 의 3일 넘은 항목을 지운다(우리 창구 폴더 안만). 지운 개수."""
+    n = 0
+    for sub in ("res", "work", "out"):
+        for q in d[sub].iterdir():
+            try:
+                if time.time() - q.stat().st_mtime > days * 86400:
+                    shutil.rmtree(q, ignore_errors=True) if q.is_dir() else q.unlink()
+                    n += 1
+            except OSError:
+                pass
+    return n
 
 
 def daemon_alive(base: pathlib.Path | None = None) -> bool:

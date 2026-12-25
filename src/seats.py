@@ -162,11 +162,15 @@ def next_ladder_seat(ladder=None, path=None, model=None, effort=None) -> str:
     return f"레벨 {target}: 사다리 조회 불가 — audit generated/LADDER.md 확인"
 
 
-def load_tier(tier: str, path: pathlib.Path = TIERS_TSV) -> list[dict]:
+_TIERS_OVERRIDE = None     # 261225 — 자체 시험이 audit 의 살아 있는 등급표 대신 고정 표를 쓰게(audit 이 표를 고칠 때마다 시험이 깨졌다)
+
+
+def load_tier(tier: str, path: pathlib.Path | None = None) -> list[dict]:
     """등급 `tier`(예: B4)의 자리 1~5를 순서대로. 행: {cell, rank, origin}.
     🆕 261016 — **B0** 은 desk 정의(261012)로 「B1 행을 1자리만」이다. 오딧 표에는 없으므로 B1 을 읽는다."""
     if tier == "B0":
         tier = "B1"
+    path = path or _TIERS_OVERRIDE or TIERS_TSV
     out = []
     with open(path, encoding="utf-8") as fh:
         for r in csv.DictReader(fh, delimiter="\t"):
@@ -177,12 +181,13 @@ def load_tier(tier: str, path: pathlib.Path = TIERS_TSV) -> list[dict]:
     return sorted(out, key=lambda x: x["rank"])
 
 
-def tier_members(tier: str, path: pathlib.Path = TIERS_TSV) -> list[dict]:
+def tier_members(tier: str, path: pathlib.Path | None = None) -> list[dict]:
     """등급 `tier` 에 **속한** 칸 전부(`tier` 열) — 자리 번호(`seat_tiers`)가 없는 칸도 포함한다.
     🆕 261206 desk 요청 — `--prefer` 가 자리 1~5번만 받아 `sol 6.1|medium`(tier=B4, 자리 없음)을 못 골랐다.
     행: {cell, rank(자리 번호 또는 None), origin}. B0 은 load_tier 와 같이 B1 로 읽는다."""
     if tier == "B0":
         tier = "B1"
+    path = path or _TIERS_OVERRIDE or TIERS_TSV
     seated = {r["cell"]: r["rank"] for r in load_tier(tier, path)}
     out = []
     with open(path, encoding="utf-8") as fh:
@@ -293,6 +298,15 @@ def select(tier: str, seats: int, mode: str, known: dict, enabled: set, quota_of
 
 
 def _self_test() -> int:
+    global _TIERS_OVERRIDE
+    _TIERS_OVERRIDE = pathlib.Path(__file__).resolve().parents[1] / "config" / "fixtures" / "desk_tiers_fixture.tsv"   # 고정 표 — audit 의 살아 있는 표에 시험이 끌려다니지 않게
+    try:
+        return _self_test_body()
+    finally:
+        _TIERS_OVERRIDE = None
+
+
+def _self_test_body() -> int:
     n = 0
     rows = load_tier("B4"); n += 1
     assert [r["rank"] for r in rows] == sorted(r["rank"] for r in rows) and rows, rows

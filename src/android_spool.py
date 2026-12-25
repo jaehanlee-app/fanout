@@ -246,10 +246,28 @@ def _write_res(rd, rid, obj):
     tmp.replace(rd / f"{rid}.json")
 
 
+def cleanup_old(d: dict, days: int = 3) -> int:
+    """out·work·res 의 3일 넘은 항목 삭제(서명 APK·스크린샷이 쌓인다). 창구 폴더 안만."""
+    n = 0
+    for sub in ("res", "work", "out"):
+        for q in d[sub].iterdir():
+            try:
+                if time.time() - q.stat().st_mtime > days * 86400:
+                    shutil.rmtree(q, ignore_errors=True) if q.is_dir() else q.unlink()
+                    n += 1
+            except OSError:
+                pass
+    return n
+
+
 def daemon_loop(base=None, once=False, poll=2.0, handler=process):
     base = base or spool_dir()
     d = _dirs(base)
+    last_clean = 0.0
     while True:
+        if time.time() - last_clean > 3600:
+            last_clean = time.time()
+            cleanup_old(d)
         (base / "alive").write_text(json.dumps({"pid": os.getpid(), "ts": time.time()}), encoding="utf-8")
         did = False
         for p in sorted(d["req"].glob("*.json")):
@@ -351,6 +369,8 @@ def _self_test() -> int:
             assert r2["ok"] is False and "거부" in r2["steps"][0]["note"]; n += 1
             assert daemon_alive(sp); n += 1
             assert _scrub("a SECRETPW b", "no_such_app") == "a SECRETPW b"; n += 1
+            old_dir = d["out"] / "old1"; old_dir.mkdir(); os.utime(old_dir, (1, 1))
+            assert cleanup_old(d) >= 1 and not old_dir.exists(); n += 1
         finally:
             BRAIN_CODE = old
     return n

@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-25 (6) — 2.54.2 · 시험·청소 바로잡기: ① seats 자체 시험이 audit 의 살아 있는 등급표 대신 고정 표(`config/fixtures/desk_tiers_fixture.tsv`)를 쓴다(audit 이 사다리를 고칠 때마다 깨졌다) ② 대행 창구 청소 — fanout 창구는 `% 600 == 0` 조건이라 3일 청소가 거의 안 돌았다 → 1시간마다 시간 기준으로, 안드로이드 창구도 같은 청소 추가(서명 APK·스크린샷이 쌓인다). 자체 시험 seats 14 · android_spool 15
+
 ## 2026-12-25 (5) — 2.54.1 · 안드로이드 창구 냉부팅 경로 실측: launchd 데몬이 떠 있는 채 에뮬레이터가 꺼진 상태에서 요청 1건 → 서명·에뮬레이터 부팅(이번에 띄움)·설치·실행·스크린샷 전부 통과, 130.5초. README 줄에 반영
 
 ## 2026-12-25 (4) — 2.54.0 · 안드로이드 대행 창구 `src/android_spool.py`(team-infra·사용자 「만들어라」): 샌드박스 안 직원이 서명 키·에뮬레이터·adb 에서 막히던 것(종료 132)을 샌드박스 밖 launchd 데몬(`com.board-mail.android-spool`)이 대신한다. 직원은 `--app 앱 --apk 경로 --tasks sign,install,test,screenshot` 만 낸다(어느 벤더 직원이든 같다). 데몬: zipalign·apksigner 서명 → 에뮬레이터(이미 켜져 있으면 그대로, 없으면 `ci36` 을 띄움) → 설치 → 실행 스모크(프로세스·크래시 로그) → 스크린샷. 서명 키는 `~/.config/<앱>/{upload.jks,storepass}`(700/600), 없으면 데몬이 만들고 값은 어디에도 출력 안 함. APK 는 `Brain/Code/*` 아래만(심볼릭 링크 우회 거부). 첫 손님 boardgame: 서명·설치·실행·스크린샷 전부 통과(에뮬레이터는 이미 켜져 있었다 — 냉부팅 경로는 실호출 미확인). 자체 시험 14. 같이: audit 사다리 r23 에 맞춰 agy 기본 칸을 `gemini-helium|low` 로(옛 hydrogen 은 사다리에 없다), seats 자체 시험 고정값에 새 모델 추가
