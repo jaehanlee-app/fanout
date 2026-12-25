@@ -17,16 +17,36 @@ from __future__ import annotations
 
 import csv
 import pathlib
+import os
 import re
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-# 보관본 versions/vX 에서도 형제 audit 을 찾는다. audit 파일은 읽기만 한다.
+# 사다리표 위치 — 찾는 순서(261225 공개판 대응). 뿌리 폴더는 audit 프로젝트와 같은 모양이다:
+#   <뿌리>/generated/{desk_tiers.tsv,ladder.tsv,LADDER.md} · <뿌리>/scripts/joint_fit.py · <뿌리>/config/tables/models_v*.csv
+#   ① 환경변수 FANOUT_TIERS = 뿌리 폴더
+#   ② 형제 audit 프로젝트(`d260810_multivendor_audit_harness`, 보관본 versions/vX 에서도) — 살아 있는 표
+#   ③ 같이 실린 스냅샷 `config/ladder/` (공개 저장소 — `scripts/sync_ladder_snapshot.py` 가 공개 동기화 때 복사)
 AUDIT = next((p / "d260810_multivendor_audit_harness" for p in HERE.parents
-              if (p / "d260810_multivendor_audit_harness").is_dir()),
-             HERE.parent.parent / "d260810_multivendor_audit_harness")
-TIERS_TSV = AUDIT / "generated" / "desk_tiers.tsv"
-LADDER_MD = AUDIT / "generated" / "LADDER.md"
+              if (p / "d260810_multivendor_audit_harness").is_dir()), None)
+_SNAP = HERE.parent / "config" / "ladder"
+
+
+def _root() -> pathlib.Path:
+    env = os.environ.get("FANOUT_TIERS")
+    if env:
+        return pathlib.Path(env).expanduser()
+    if AUDIT is not None and (AUDIT / "generated" / "desk_tiers.tsv").exists():
+        return AUDIT
+    return _SNAP
+
+
+_ROOT = _root()
+TIERS_TSV = _ROOT / "generated" / "desk_tiers.tsv"
+LADDER_MD = _ROOT / "generated" / "LADDER.md"
+LADDER_TSV = _ROOT / "generated" / "ladder.tsv"
+_SCRIPTS = _ROOT / "scripts"       # joint_fit.py 위치
+
 
 # 등급표 `vendor` 열(기원) → fanout 벤더. agy 가 호스팅하는 Anthropic 모델은 **claude 벤더로 부른다**(본가).
 ORIGIN_TO_VENDOR = {"OpenAI": "codex", "Claude": "claude", "Anthropic": "claude", "xAI": "grok",
@@ -34,19 +54,18 @@ ORIGIN_TO_VENDOR = {"OpenAI": "codex", "Claude": "claude", "Anthropic": "claude"
 
 
 def _canon():
-    sys.path.insert(0, str(AUDIT / "scripts"))
+    sys.path.insert(0, str(_SCRIPTS))
     from joint_fit import canon_model  # noqa: E402  — 칸 이름 정본은 audit 의 정규화다
     return canon_model
 
 
-LADDER_TSV = AUDIT / "generated" / "ladder.tsv"
 LADDER_WARN_SEAT = 4       # 261113 사용자 지시 — 이 번호 **이하 순위**(4번·5번 칸)를 요청하면 무조건 경고한다
 LADDER_LINKS = ("Code/d260810_multivendor_audit_harness/generated/LADDER.md", "_meta/MODEL_CHOICE.md")
 
 
 def _relevel_path() -> pathlib.Path | None:
     """측정한 칸 **전체**(`rounds/rNN/extracted/relevel.tsv`) — 최신 회차. 없으면 None."""
-    found = sorted((AUDIT / "rounds").glob("r*/extracted/relevel.tsv"),
+    found = sorted((_ROOT / "rounds").glob("r*/extracted/relevel.tsv"),
                    key=lambda q: int(re.sub(r"\D", "", q.parts[-3]) or 0))
     return found[-1] if found else None
 

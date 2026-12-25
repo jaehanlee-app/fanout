@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-25 (9) — 2.55.1 · 공개판 `--tier` 사다리표 경로(team-infra·mbp 실측): 사다리표를 **환경변수 `FANOUT_TIERS`(audit 모양의 뿌리 폴더) → 형제 audit → 같이 실린 `config/ladder/` 스냅샷** 순으로 찾는다. 스냅샷 = generated/{desk_tiers.tsv,ladder.tsv,LADDER.md}·scripts/joint_fit.py·config/tables 최신 models csv(68KB·칸 이름 정규화에 필요). `scripts/sync_ladder_snapshot.py --dest <폴더>` 가 공개 동기화 때 복사(audit 파일은 읽기만). 형제 폴더 없는 위치에서 `--tier B1` 실호출 통과. 공개 저장소엔 스냅샷이 실린다
+
 ## 2026-12-25 (8) — 2.55.0 · codex 속도 조절(team-infra 지시): ① 계정 전체 동시 호출 상한 — `src/slots.py` 파일 잠금 자리, 기본 codex 12(`limits.json max_concurrent`·근거: 대장 11,437건에서 동시 15개까지 실패 1~2%, 16~19개 5%·20~23개 7%·24~27개 12%). 자리 없으면 ⏳ 기다림·15분 넘으면 통과(교착 방지)·폴더 못 쓰면 통과 ② codex 웹소켓 403 을 「속도」 갈래로 — 기존 쉬었다 다시 걸기(15초·30초 지수)가 받는다. ③ 정정: 앞서 「codex exec 1,600여 개」는 pgrep 출력에 프롬프트 줄바꿈이 섞인 **잘못된 셈** — 실제는 41개. 대장상 실패는 시간대에 따라 3%→12%로 늘었다(동시 수 하나로 설명되지 않음). fanout 458 · slots 4
 
 ## 2026-12-25 (7) — 2.54.3 · codex 403 진단: 로그인·한도·상태 페이지 정상인데 웹소켓 403 Forbidden 간헐 실패(한 줄 호출 8회 중 4회). 웹소켓 기능 플래그 끄기·--ephemeral·샌드박스·노력·env 정리 모두 무관. 실패 시 🧭 힌트 출력(guards.codex_403_hint) + README 「이상할 때」 항목. guards 56
