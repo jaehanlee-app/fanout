@@ -434,7 +434,7 @@ class QuietOut:
 # 261220 team-infra — 「읽기에 기대지 말고 강제」: ① --plan 통과표 ② 실패 사례 확인 플래그 ③ 알려진 실패 측정
 DEFAULT_PLAN_FROM = "2026-12-22"
 TICKET_TTL = 24 * 3600
-_TRANSIENT = re.compile(r"429|rate ?limit|timeout|타임아웃|overload|503|502|속도 제한", re.I)   # 잠깐 뒤 다시 하면 되는 증상 — 확인 플래그를 요구하지 않는다
+_TRANSIENT = re.compile(r"429|rate ?limit|timeout|타임아웃|overload|503|502|속도 제한|403 Forbidden|Reconnecting|간헐|connection|접속", re.I)   # 잠깐 뒤 다시 하면 되는 증상 — 확인 플래그를 요구하지 않는다
 
 
 def _brain_runs() -> pathlib.Path:
@@ -503,7 +503,7 @@ def _fail_path(base=None):
     return (base or _brain_runs()) / "fail_pending.json"
 
 
-def record_failure(caller, vendor, error_text, table=None, base=None, today=None) -> list:
+def record_failure(caller, vendor, error_text, table=None, base=None, today=None, phash=None) -> list:
     """실패 증상이 표의 사례와 맞으면 (그날·호출자) 확인 대기로 적고, 사례 번호를 돌려준다(일시적 증상은 제외)."""
     table = load_trouble_table() if table is None else table
     ids = []
@@ -519,13 +519,14 @@ def record_failure(caller, vendor, error_text, table=None, base=None, today=None
     except Exception:
         d = {}
     d = {k: v for k, v in d.items() if k.startswith(day)}
-    d[f"{day}|{caller}"] = sorted(set(d.get(f"{day}|{caller}", [])) | set(ids))
+    key = f"{day}|{caller}" + (f"|{phash}" if phash else "")      # 261229 — 그 프롬프트의 재호출만 막는다(병렬 대량 회차의 다른 프롬프트는 안 막는다)
+    d[key] = sorted(set(d.get(key, [])) | set(ids))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     return ids
 
 
-def fix_gate(caller, acked, today=None, limits=None, base=None, table=None):
+def fix_gate(caller, acked, today=None, limits=None, base=None, table=None, phash=None):
     """같은 날 같은 호출자가 알려진 증상으로 실패한 뒤 다시 부르면 `--ack-fix 번호` 를 요구한다. (상태, 메시지)."""
     import os
     if os.environ.get("FANOUT_SELFTEST") == "1" and base is None:
@@ -539,7 +540,7 @@ def fix_gate(caller, acked, today=None, limits=None, base=None, table=None):
         d = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except Exception:
         return "ok", None
-    pend = set(d.get(f"{today.isoformat()}|{caller}", []))
+    pend = set(d.get(f"{today.isoformat()}|{caller}|{phash}" if phash else f"{today.isoformat()}|{caller}", []))
     left = sorted(pend - set(acked or []))
     if not left:
         return "ok", None
@@ -754,6 +755,9 @@ def _self_test() -> int:
     assert record_failure("proj:a", "codex", "429 Too Many Requests", tbl, tb, d0) == [] ; n += 1
     assert record_failure("proj:a", "codex", "Reading additional input from stdin", tbl, tb, d0) == [1]; n += 1
     assert fix_gate("proj:a", [], d0, pl, tb, tbl)[0] == "reject" and fix_gate("proj:a", [1], d0, pl, tb, tbl)[0] == "ok"; n += 1
+    assert record_failure("<주소>", "codex", "Reconnecting... 5/5 (unexpected status 403 Forbidden: Unknown error, url: wss://chatgpt.com/backend-api/codex/responses)", load_trouble_table(), tb, d0) == [], "403 이 일시적 증상이 아니다"; n += 1
+    assert record_failure("<주소>", "codex", "Reading additional input from stdin", tbl, tb, d0, phash="aaa") == [1]; n += 1
+    assert fix_gate("<주소>", [], d0, pl, tb, tbl, phash="aaa")[0] == "reject" and fix_gate("<주소>", [], d0, pl, tb, tbl, phash="bbb")[0] == "ok", "다른 프롬프트까지 막는다"; n += 1
     assert fix_gate("proj:b", [], d0, pl, tb, tbl)[0] == "ok" and fix_gate("proj:a", [], datetime.date(2026, 12, 21), pl, tb, tbl)[0] == "ok"; n += 1
     assert fix_gate("proj:a", [], datetime.date(2026, 12, 24), pl, tb, tbl)[0] == "ok"; n += 1
     assert plan_gate(NS2(plan_ticket=None, plan_file=None, caller="proj:a"), datetime.date(2027, 1, 1), {"plan_required_from": None}, tb) == ("ok", None); n += 1

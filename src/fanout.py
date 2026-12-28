@@ -4086,7 +4086,7 @@ def main() -> int:
         elif _ps == "warn":
             _g.log_reject("plan_warn", getattr(args, "caller", None))      # 12/29 전날 「표 없는 호출자 수」를 세려고 경고도 남긴다
             print(f"  ⚠️ {_pm}")
-        _fs, _fm = _g.fix_gate(args.caller, [int(x) for x in (args.ack_fix or "").replace(" ", "").split(",") if x.isdigit()])
+        _fs, _fm = _g.fix_gate(args.caller, [int(x) for x in (args.ack_fix or "").replace(" ", "").split(",") if x.isdigit()], phash=prompt_hash(prompt))
         if _fs == "reject":
             _gerr("fix", _fm)
     _gs, _gm = ("ok", None) if os.environ.get("FANOUT_SELFTEST") == "1" else _g.ladder_gate(args)   # 자체 시험은 사다리 자리 없이 main 을 부른다
@@ -4460,7 +4460,7 @@ def main() -> int:
             print("  " + _sh)
         for _r in results:
             if _r.get("error"):
-                _ids = _g2.record_failure(args.caller, _r.get("vendor"), str(_r["error"]))
+                _ids = _g2.record_failure(args.caller, _r.get("vendor"), str(_r["error"]), phash=prompt_hash(_prompt0))
                 if _ids:
                     print(f"  🧭 사례 {','.join(map(str, _ids))} — 12/29부터 오늘 같은 증상으로 다시 부르려면 대응을 따른 뒤 `--ack-fix {','.join(map(str, _ids))}` 를 붙여라.")
     except Exception:

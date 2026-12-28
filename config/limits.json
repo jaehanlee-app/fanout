@@ -120,6 +120,6 @@
     "cancelled_vendors": {},
     "plan_required_from": null,
     "_plan_근거": "team-infra 261220(사용자 정정): 통과표 의무는 철회 — 기본 꺼짐(null). 실패 재호출 확인은 fix_required_from, 사다리 자리는 ladder_enforce_from(12/22)",
-    "fix_required_from": "2026-12-29"
+    "fix_required_from": "2027-01-01"
   }
 }
