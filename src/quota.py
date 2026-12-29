@@ -675,13 +675,15 @@ def reset_dt(reset, now=None):
         return d if d.tzinfo else d.astimezone()
     except ValueError:
         pass
-    m = re.match(r"([A-Z][a-z]{2})\s+(\d{1,2})\s+at\s+(\d{1,2})(?::(\d{2}))?\s*([ap]m)", s)
+    m = re.match(r"([A-Z][a-z]{2})\s+(\d{1,2})(?:,\s*(\d{4}))?\s+at\s+(\d{1,2})(?::(\d{2}))?\s*([ap]m)", s)   # 261230 — `Jan 1, 2027 at 4pm` 도
     if not m or m.group(1) not in _MON:
         return None
-    h = int(m.group(3)) % 12 + (12 if m.group(5) == "pm" else 0)
-    d = now.replace(month=_MON[m.group(1)], day=int(m.group(2)), hour=h, minute=int(m.group(4) or 0),
+    h = int(m.group(4)) % 12 + (12 if m.group(6) == "pm" else 0)
+    d = now.replace(month=_MON[m.group(1)], day=int(m.group(2)), hour=h, minute=int(m.group(5) or 0),
                     second=0, microsecond=0)
-    if d < now - datetime.timedelta(days=180):
+    if m.group(3):
+        d = d.replace(year=int(m.group(3)))
+    elif d < now - datetime.timedelta(days=180):
         d = d.replace(year=d.year + 1)
     return d
 
@@ -988,6 +990,7 @@ def _self_test() -> int:
     assert [u["window"] for u in _u] == ["w3", "w2"], f"6일 남은 칸은 긴급이 아니다 · 먼저 사라지는 것부터: {_u}"
     assert urgency(_r[:1], now=_now) == [] and "평소대로" in fmt_urgency([])[0]; n += 1
     assert reset_dt("Oct 9 at 4pm (Asia/Seoul)", _now).hour == 16; n += 1
+    assert reset_dt("Jan 1, 2027 at 4pm (Asia/Seoul)").year == 2027 and reset_dt("Jan 1, 2027 at 4pm (Asia/Seoul)").hour == 16, "연도 든 claude 초기화 표기를 못 읽는다"; n += 1
     assert reset_dt("Oct 9 at 7:10pm (Asia/Seoul)", _now).minute == 10; n += 1
     assert urgency([_bucket("x", "g", "5h", 0.9, "2026-10-09T13:00+09:00", "t")], now=_now) == [], "5시간 창은 긴급 대상이 아니다"; n += 1
     _gn = grok_next_reset(_now); n += 1

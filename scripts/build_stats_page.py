@@ -6,7 +6,7 @@
 ⚠️ 금액은 벤더보고($)와 추정($, 토큰×단가)이 섞여 있다 — 출처별로 갈라 보인다. 「쓴 양」이지 「남은 양」이 아니다.
 ⚠️ 하네스를 지난 호출만 잡힌다. 이 기기의 대장만 읽는다(기본).
 """
-import argparse, collections, datetime, html, json, pathlib
+import re, argparse, collections, datetime, html, json, pathlib
 
 VAULT = pathlib.Path(__file__).resolve().parents[3]
 OUT = VAULT / "_meta/site/@proj_multivendor-wiring"
@@ -180,6 +180,57 @@ def shadow_section():
 
 
 
+def quota_section(daily, calls7):
+    """🆕 261230 — 벤더별 **잔량·초기화 일정**과 **최근 7일 사용**을 한 곳에. 잔량은 각 벤더 자체 화면·API 값(`fanout --quota` 캐시)이다.
+    조회는 빌드 때마다 새로 한다(grok 은 브라우저라 십수 초). 못 읽은 벤더는 못 읽었다고 적는다 — 빈칸을 0 으로 읽지 않는다."""
+    import subprocess, sys as _sys
+    base = pathlib.Path(__file__).resolve().parent.parent
+    try:
+        subprocess.run([_sys.executable, str(base / "src" / "fanout.py"), "--quota"], capture_output=True, timeout=300,
+                       env={**__import__("os").environ, "BRAIN_CALLER": "<주소>"})
+    except Exception:
+        pass
+    _sys.path.insert(0, str(base / "src"))
+    import quota as _q
+    try:
+        cache = json.loads((pathlib.Path.home() / ".brain_runs" / "quota_cache.json").read_text(encoding="utf-8"))
+    except Exception:
+        cache = {}
+    now = datetime.datetime.now().astimezone()
+
+    def rel(dt):
+        sec = (dt - now).total_seconds()
+        if sec <= 0:
+            return "지금 초기화됨(다음 조회 때 갱신)"
+        d, r = divmod(int(sec), 86400); h = r // 3600
+        return f"{d}일 {h}시간 뒤" if d else f"{h}시간 {r % 3600 // 60}분 뒤"
+
+    rows = []
+    for v in ("claude", "codex", "agy", "grok", "mimo"):
+        ent = cache.get(v) or {}
+        age = f'{(now.timestamp() - ent["t"]) / 60:.0f}분 전' if ent.get("t") else "-"
+        for r in ent.get("rows") or []:
+            rem = r.get("remaining")
+            if rem is None:
+                note = html.escape(str(r.get("note") or "잔량 값 없음"))[:80]
+                rows.append((v, f'{r.get("group") or ""} {r.get("window") or ""}'.strip() or "-", "-", note, "-", age))
+                continue
+            used = round(100 * (1 - rem))
+            bar = "█" * round(used / 10) + "░" * (10 - round(used / 10))
+            dt = _q.reset_dt(r.get("reset"))
+            dt = dt.astimezone() if dt else None
+            rst = f'{dt.strftime("%m-%d %H:%M")} ({rel(dt)})' if dt else "화면·API가 초기화 시각을 안 준다"
+            rows.append((v, re.sub(r"구독 \S+@\S+|구독 \w+\*+@\S+", "구독", f'{r.get("group") or ""} · {r.get("window") or ""}'), f'{bar} {used}% 씀', f'남음 {round(100*rem)}%', rst, age))
+    w7 = sorted(daily)[-7:]
+    vs = sorted({v for d in w7 for v in daily[d]})
+    wk = [(v, f'{calls7.get(v, 0):,}', f'${sum(daily[d].get(v, 0) for d in w7):,.2f}') for v in vs]
+    return ('<h2>잔량·초기화 일정 (벤더 자체 값 · 서울 시각)</h2>'
+            '<div class="note">값은 각 벤더 화면·API를 읽은 것이다(우리가 추정하지 않는다). 읽은 때가 오래됐으면 다음 갱신(6시간마다)을 기다린다. '
+            '<b>달러 잔액이 아니라 구독 한도의 %다.</b></div>'
+            + table(["벤더", "한도 항목", "사용", "남음", "다음 초기화", "읽은 때"], rows, right=[])
+            + '<h3>최근 7일 사용 (fanout 대장 · 추정 $)</h3>' + table(["벤더", "호출", "추정 $"], wk, right=[1, 2]))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", action="append")
@@ -194,6 +245,8 @@ def main():
     kinds = collections.Counter()
     daily = collections.defaultdict(lambda: collections.Counter())
     dcalls = collections.Counter()
+    calls7 = collections.Counter()
+    _d7 = (datetime.date.today() - datetime.timedelta(days=6)).isoformat()
     for r in load(paths):
         if r.get("_broken"):
             broken += 1
@@ -216,6 +269,8 @@ def main():
         if r.get("error"):
             kinds[r.get("err_kind") or "(미분류)"] += 1
         daily[ts][v] += usd
+        if ts >= _d7:
+            calls7[v] += 1
         dcalls[ts] += 1
     cutoff = (datetime.date.fromisoformat(last) - datetime.timedelta(days=a.days)).isoformat()
     days = sorted(d for d in daily if d >= cutoff)
@@ -229,6 +284,7 @@ def main():
     kt = [(k, f(c)) for k, c in kinds.most_common(12)]
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     shadow_html, _st = shadow_section()
+    quota_html = quota_section(daily, calls7)
     fan_tot = sum(sum(daily[x].values()) for x in days)
     fan_usd = f"${fan_tot:,.0f}"
     sh_usd = f"${_st[0]:,.0f}" if _st else "미측정"
@@ -246,6 +302,7 @@ th,td{{border-bottom:1px solid #e5e5e5;padding:4px 8px;text-align:left}}td.r{{te
 <p><b>호출 수·사용량·실패를 보는 화면</b> · 마지막 생성 {now}<br><span style="color:#555">대장 {n:,}줄 · {first} ~ {last} · 깨진 줄 {broken}</span></p>
 <div class="sum">fanout 대장 {fan_usd} · 직접 대화(그림자) 추정 {sh_usd} — 따로 셈, 합치지 않음<br><span style="font-weight:400;font-size:13px;color:#555">fanout {days_n}일 · 그림자 {sh_period}</span></div>
 <div class="note">⚠️ 사용량이며 잔량이 아니다 · 보고값과 추정값은 별도(합치지 않음).<br>하네스를 지난 호출만, 이 기기의 대장만 읽었다. 추정 $는 실제 청구액이 아니라 토큰×단가 환산치다.</div>
+{quota_html}
 {shadow_html}
 <h2>fanout — 일별 추정 비용 (최근 {a.days}일, 벤더별 누적)</h2>{stacked(days, daily, vendors)}
 <h2>벤더별</h2>{table(["벤더","호출","실패","입력 토큰","출력 토큰","벤더보고 $","추정 $"], vt, right=range(1,7))}
@@ -257,12 +314,14 @@ th,td{{border-bottom:1px solid #e5e5e5;padding:4px 8px;text-align:left}}td.r{{te
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "stats.html").write_text(page, encoding="utf-8")
     preview(days, daily, dcalls, vendors, OUT / "preview.png", _st[0] if _st else None)
+    _old = (OUT / "index.md").read_text(encoding="utf-8") if (OUT / "index.md").exists() else ""
+    _keep = _old[_old.index("\n## "):] if "\n## " in _old else ""   # 261225 — 손으로 쓴 `## ` 절(규칙 숙지 등)은 다시 만들 때 지우지 않는다
     (OUT / "index.md").write_text(f"""---
 title: 배선팀 — fanout 사용량·비용
 app: _meta/site/@proj_multivendor-wiring/stats.html
 app_preview: preview.png
 ---
-# 🔌 fanout 사용량·비용 (<주소>)
+# 🔌 fanout 사용량·비용
 
 **호출 수·사용량·실패를 보는 화면** · 마지막 생성 {now}
 
@@ -274,7 +333,7 @@ app_preview: preview.png
 
 - 도구 설명: [README](/doc?p=Code/d260817_multivendor_cli_wiring/README.md) · [사다리](/doc?p=Code/d260817_multivendor_cli_wiring/VENDOR_LADDER.md)
 - 수동 갱신(자동이 멈췄을 때만): `python3 Code/d260817_multivendor_cli_wiring/scripts/build_stats_page.py`
-""", encoding="utf-8")
+""" + _keep, encoding="utf-8")
     print(f"✅ {OUT}/stats.html — 대장 {n}줄 · 깨진 {broken} · 일 {len(days)}")
 
 

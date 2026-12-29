@@ -133,6 +133,15 @@ export function parseUsageText(text) {
     let h = parseInt(ko[5], 10) % 12; if (ko[4] === '오후') h += 12;
     const pad = n => String(n).padStart(2, '0');
     reset_iso = `${ko[1]}-${pad(ko[2])}-${pad(ko[3])}T${pad(h)}:${ko[6]}`;   // 현지 시각(브라우저 기준)
+  } else if ((/(\d{1,2})월\s*(\d{1,2})일[^\n]*?(오전|오후)\s*(\d{1,2}):(\d{2})\s*초기화/).test(text)) {
+    // 261230 — 화면이 「1월 3일 (일) at 오후 9:52 초기화」 형식(연도 없음)으로 바뀌었다. 연도는 오늘 이후로 가장 가까운 해로 채운다.
+    const k2 = text.match(/(\d{1,2})월\s*(\d{1,2})일[^\n]*?(오전|오후)\s*(\d{1,2}):(\d{2})\s*초기화/);
+    reset_text = k2[0];
+    let h = parseInt(k2[4], 10) % 12; if (k2[3] === '오후') h += 12;
+    const pad = n => String(n).padStart(2, '0');
+    const now = new Date(); let y = now.getFullYear();
+    if (new Date(`${y}-${pad(k2[1])}-${pad(k2[2])}T${pad(h)}:${k2[5]}`).getTime() < now.getTime() - 86400000) y += 1;
+    reset_iso = `${y}-${pad(k2[1])}-${pad(k2[2])}T${pad(h)}:${k2[5]}`;
   } else {
     const en = text.match(/Resets?\s+(?:on\s+)?([^\n]+)/i);
     if (en) reset_text = en[0].trim();
