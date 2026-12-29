@@ -4073,6 +4073,23 @@ def main() -> int:
     _e = _g.stage_check(args.stage, args.expect_file, mode)
     if _e:
         _gerr("stage", _e)
+    # 🆕 261229 — `--level L [--rank N]` + 벤더 하나(또는 번호)면 사다리 칸의 모델·노력을 채운다(거부하지 않고)
+    if (args.level is not None and not args.model and not args.tier and os.environ.get("FANOUT_SELFTEST") != "1"
+            and "," not in (args.vendor or "") and (args.rank is not None or (args.vendor or "").strip() not in ("", "all"))):
+        import seats as _seats
+        try:
+            _pk = _seats.ladder_pick(args.level, args.rank, (args.vendor or "").strip() if (args.vendor or "").strip() != "all" else None,
+                                     {v: known_models(v) for v in vendors.VENDORS})
+        except ValueError as _ve:
+            p.error(str(_ve))
+        except Exception as _ex:
+            print(f"  ⚠️ 사다리 칸 자동 채움 실패: {_ex}", file=sys.stderr)
+            _pk = None
+        if _pk:
+            args.vendor, args.model = _pk["vendor"], _pk["model"]
+            if not args.effort:
+                args.effort = _pk["effort"]
+            print(f"  🪑 사다리 레벨 {args.level} · {_pk['seat']}번 {_pk['cell']} → {args.vendor} {args.model} {args.effort or ''}", file=sys.stderr)
     _e = None if os.environ.get("FANOUT_SELFTEST") == "1" else _g.label_only(args.level, args.rank, args.model, args.tier, args.vendor)   # 자체 시험은 라벨뿐 경고 경로를 쓴다
     if _e:
         _gerr("label", _e)

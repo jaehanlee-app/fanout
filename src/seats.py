@@ -236,6 +236,48 @@ def resolve_cell(cell: str, origin: str | None, known: dict) -> dict | None:
     return None
 
 
+def _lv_norm(level) -> str:
+    n = int(str(level).strip().replace("−", "-"))
+    return f"{n:+d}" if n else "0"
+
+
+def ladder_seats(level, path: pathlib.Path | None = None) -> list[dict]:
+    """일반 과업용 사다리(`generated/ladder.tsv` — LADDER.md 와 같은 회차)의 레벨 `level` 1~5번 자리. 행: {seat, cell, origin}.
+    ⚠️ 데스크 비용 등급표(`desk_tiers.tsv`·B1~B6)와 다른 표다 — 일반 과업은 이쪽을 쓴다."""
+    lv = _lv_norm(level)
+    out = []
+    with open(path or LADDER_TSV, encoding="utf-8") as fh:
+        for r in csv.DictReader(fh, delimiter="\t"):
+            if r["level"].strip() == lv:
+                out.append({"seat": int(r["seat"]), "cell": r["cell"], "origin": r.get("vendor")})
+    return sorted(out, key=lambda x: x["seat"])
+
+
+def ladder_pick(level, rank, vendor, known: dict, path: pathlib.Path | None = None) -> dict:
+    """`--level L [--rank N] [--vendor V]` → 칸의 {vendor, model, effort, seat, cell}. 못 고르면 ValueError(사유에 그 레벨 칸 목록).
+    rank 가 있으면 그 번호 칸(벤더가 다르면 거절) · 없으면 벤더 V 의 첫 칸(V 도 없으면 1번)."""
+    rows = ladder_seats(level, path)
+    res = []
+    for r in rows:
+        c = resolve_cell(r["cell"], r["origin"], known)
+        res.append((r, c))
+    listing = " · ".join(f"{r['seat']}번 {r['cell']}" + ("" if c else "(이 기기에서 못 부름)") for r, c in res) or "(표에 없다)"
+    if rank is not None:
+        hit = next(((r, c) for r, c in res if r["seat"] == rank), None)
+        if not hit or not hit[1]:
+            raise ValueError(f"레벨 {_lv_norm(level)} {rank}번 칸을 부를 수 없다 — 이 레벨의 칸: {listing}")
+        r, c = hit
+        if vendor and c["vendor"] != vendor:
+            raise ValueError(f"레벨 {_lv_norm(level)} {rank}번 칸({r['cell']})은 {c['vendor']} 의 것이다 — `--vendor {vendor}` 와 다르다. "
+                             f"이 레벨의 칸: {listing}")
+    else:
+        pool = [(r, c) for r, c in res if c and (not vendor or c["vendor"] == vendor)]
+        if not pool:
+            raise ValueError(f"레벨 {_lv_norm(level)} 에 {vendor or '부를 수 있는'} 칸이 없다 — 이 레벨의 칸: {listing}")
+        r, c = pool[0]
+    return {**c, "seat": r["seat"], "cell": r["cell"]}
+
+
 def callable_now(vendor: str, model: str, quota_rows: list, enabled: set) -> tuple[bool, str | None]:
     """(부를 수 있나, 못 부르면 사유)."""
     if vendor not in enabled:
@@ -379,6 +421,16 @@ def _self_test_body() -> int:
             "자리 없는 선호 칸이 막히면 그 등급 자리 1→5번으로 대체해야 한다"
     s4, _ = select("B4", 3, "light", known, en, lambda v: [], prefer=pref["cell"]); n += 1
     assert len({x["cell"] for x in s4}) == 1 and len(s4) == 3 and s4[0]["cell"] == pref["cell"], "같은 칸 N회가 아니다"
+    # 261229 — 일반 과업 사다리(--level/--rank)에서 칸의 모델·노력을 채운다(고정 표)
+    _lt = pathlib.Path(__file__).resolve().parents[1] / "config" / "fixtures" / "ladder_fixture.tsv"
+    assert ladder_pick("-1", 1, None, known, _lt)["model"] == "gpt-6.2-sol" and ladder_pick(-1, None, "codex", known, _lt)["effort"] == "low"; n += 1
+    assert ladder_pick(0, None, "claude", known, _lt)["model"] == "claude-sonnet-5-6" and ladder_pick("0", 1, "codex", known, _lt)["seat"] == 1; n += 1
+    try:
+        ladder_pick(-1, 2, "codex", known, _lt)
+        raise AssertionError("벤더가 다른 칸을 거절하지 않는다")
+    except ValueError as _e:
+        assert "agy" in str(_e) and "1번 sol 6.2|low" in str(_e), _e
+    n += 1
     print(f"seats 자체 테스트 통과 ✅ ({n}개 단언)")
     return 0
 

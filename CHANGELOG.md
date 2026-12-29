@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2026-12-29 (2) — 2.56.0 · 일반 과업은 비용 등급(B?)이 아니라 사다리 레벨로(team-infra·월렛 사고): ① `--vendor V --level L [--rank N]` 이면 사다리 칸(`ladder.tsv` = LADDER.md 같은 회차)의 모델·노력을 **도구가 채운다**(🪑 줄) — 번호가 다른 벤더 칸이면 거절하고 그 레벨의 칸 목록을 보여 준다 ② 거부문·`--plan` 이 `--tier B?` 를 권하지 않는다(`--plan` 은 `--vendor codex --level L`·코덱스 위주) · 레벨 칸 목록은 `desk_tiers.tsv`(데스크 표) 대신 `ladder.tsv`(LADDER.md 와 같은 표) ③ 문서: README ⑥절을 「모델 고르기」 한 절로(정본 둘 = LADDER.md · `--plan`) · README 예시의 `--tier B?` → `--level` · QUICKSTART 보정 · `LADDER_BY_TASK.md`(B 등급을 일반 과업에 권하던 문서)와 그 생성 스크립트는 `_archive/` 로 은퇴(삭제 아님). guards 59 · seats 17 · fanout 458
+
 ## 2026-12-29 — 2.55.2 · 「같은 날 같은 증상」 거부(fix_gate)가 무인 회차를 통째로 막은 사고 고침(desk 보고·주식 12/30호 빈칸 3,391·거부 약 24,000건): 원인 둘 — ① 내가 12/25에 README 표에 넣은 사례 25(codex 403, 간헐 거부)가 「일시적 증상」 목록에 없어 한 건 실패가 그날 그 호출자 전체를 막았다 → 403 Forbidden·Reconnecting·connection·접속·간헐을 일시적 증상으로(확인 플래그 요구 안 함) ② 거부가 호출자 단위라 병렬 대량 회차의 **다른 프롬프트**까지 막았다 → 실패한 프롬프트(해시)의 재호출만 막는다. 거부 시행일은 팀장이 긴급히 2099 로 미뤄 둔 것을 **2027-01-01** 로 되돌려 둔다(전날까지 desk 에 알림). guards 59·fanout 458
 
 ## 2026-12-25 (9) — 2.55.1 · 공개판 `--tier` 사다리표 경로(team-infra·mbp 실측): 사다리표를 **환경변수 `FANOUT_TIERS`(audit 모양의 뿌리 폴더) → 형제 audit → 같이 실린 `config/ladder/` 스냅샷** 순으로 찾는다. 스냅샷 = generated/{desk_tiers.tsv,ladder.tsv,LADDER.md}·scripts/joint_fit.py·config/tables 최신 models csv(68KB·칸 이름 정규화에 필요). `scripts/sync_ladder_snapshot.py --dest <폴더>` 가 공개 동기화 때 복사(audit 파일은 읽기만). 형제 폴더 없는 위치에서 `--tier B1` 실호출 통과. 공개 저장소엔 스냅샷이 실린다

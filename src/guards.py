@@ -211,11 +211,12 @@ def stage_check(stage: str | None, expect_files=(), mode: str | None = None) -> 
 # 7 ───────────────────────────────────────────────────────────────────────────
 # (등급, 레벨 이름, 열쇠말) — 위에서부터 먼저 맞는 것. 사다리 레벨은 generated/LADDER.md, 등급은 desk_tiers.tsv 가 정본이고
 # 여기는 「할 일 → 등급」 거친 번역일 뿐이다(애매하면 B3). 직원이 표를 안 읽게 하려는 것이라 맞추기보다 안전한 쪽(싼 쪽 아닌 B3)을 기본으로 둔다.
+# 261229 — 일반 과업은 비용 등급(B?)이 아니라 **레벨**(generated/LADDER.md)로 고른다(월렛 사고: B5 로 걸었더니 Opus 가 잡혔다). 둘째 값 = 레벨.
 _PLAN_KINDS = [
-    ("B5", "난제",       r"난제|설계 ?(검토|판단)|아키텍처|최종 ?판단|어려운"),
-    ("B4", "확정·검증",  r"확정|검증|적대|반박|비판|감사|발행 ?판정|판정|재현|오류 ?찾"),
-    ("B2", "조사·대조",  r"조사|수집|정독|대조|비교|찾아|검색|훑|읽고 ?정리"),
-    ("B1", "기계 변환",  r"변환|포맷|형식 ?맞|추출|분류|라벨|번역|치환|정리해 ?줘|목록화"),
+    (3,  "난제",       r"난제|설계 ?(검토|판단)|아키텍처|최종 ?판단|어려운"),
+    (2,  "확정·검증",  r"확정|검증|적대|반박|비판|감사|발행 ?판정|판정|재현|오류 ?찾"),
+    (-3, "조사·대조",  r"조사|수집|정독|대조|비교|찾아|검색|훑|읽고 ?정리"),
+    (-5, "기계 변환",  r"변환|포맷|형식 ?맞|추출|분류|라벨|번역|치환|정리해 ?줘|목록화"),
 ]
 _STAGES = [("critic", r"비판|반박|감사|검토|적대|오류"), ("defense", r"변호|반론|옹호"),
            ("write", r"쓰|작성|집필|저장|만들|초안|보고서|리포트"), ("research", r"조사|수집|찾|정독|대조|비교|검색")]
@@ -309,11 +310,12 @@ def route_cmd(r: dict, caller: str | None, fanout_path: str) -> str:
 def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py", ticket: str | None = None) -> str:
     """할 일 한 줄 → 복붙할 명령 + 왜 그렇게 골랐는지 한 줄씩(실행 안 함). 규칙 문서를 읽지 않아도 되게 한다."""
     t = task or ""
-    tier, kind = "B3", "판단·집필(기본)"
-    for tr, nm, pat in _PLAN_KINDS:
+    lvl, kind = 0, "판단·집필(기본)"
+    for lv_, nm, pat in _PLAN_KINDS:
         if re.search(pat, t):
-            tier, kind = tr, nm
+            lvl, kind = lv_, nm
             break
+    lvs = f"{lvl:+d}" if lvl else "0"
     stage = next((st for st, pat in _STAGES if re.search(pat, t)), "research")
     writes = stage == "write" or write_conflict(t, "readonly") is not None
     if writes:
@@ -324,13 +326,13 @@ def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py
         return ("복붙할 명령(실행 안 함):\n  " + route_cmd(_rt, caller, fanout_path).replace(" --", " \\\n    --") + "\n\n"
                 f"  · 기능 칸 「{_rt['label']}」 — {_rt['vendor']} {_rt['model']}. 상태: {_rt['status']}.\n"
                 f"  · {_rt.get('note') or ''}\n"
-                "  · 사다리 칸이 아니라 기능으로 고른 칸이라 `--no-ladder` 를 붙였다. 일의 난이도가 크면 `--tier B?` 로 따로 부른다.\n"
+                "  · 사다리 칸이 아니라 기능으로 고른 칸이라 `--no-ladder` 를 붙였다. 일의 난이도가 크면 `--level L` 로 따로 부른다(`generated/LADDER.md`).\n"
                 "  · 분량 — prompt.md 가 2만자를 넘으면 나눠 부른다.")
-    cmd = [f"python3 {fanout_path} --tier {tier} --stage {stage} --write-mode {mode}"]
+    cmd = [f"python3 {fanout_path} --vendor codex --level {lvs} --stage {stage} --write-mode {mode}"]
     if writes:
         cmd.append("--expect-file out.md")
     cmd.append(f"--caller {caller or '<내 주소>'} --prompt-file prompt.md")
-    why = [f"등급 {tier} — 할 일을 「{kind}」 로 읽었다(애매하면 B3). 칸·순서는 도구가 사다리표에서 고른다 — 표를 읽을 필요 없다.",
+    why = [f"레벨 {lvs} — 할 일을 「{kind}」 로 읽었다(애매하면 0). 코덱스 위주로 그 레벨의 코덱스 첫 칸을 도구가 채운다(모델·노력). 다른 벤더나 번호는 `--vendor`·`--rank` 로 — `generated/LADDER.md` 가 정본이다. `--tier B?` 는 데스크 채점 전용이라 쓰지 않는다.",
            f"단계 {stage} — 대장에 남는다. 조사·비판·변호에 집필을 얹지 말고 집필은 따로 부른다.",
            f"모드 {mode} — " + ("파일을 쓰므로 격리 폴더에 쓰고 `--expect-file` 로 확인한다(결과는 `<out>/files/<벤더>/`)." if writes else "읽기만 하므로 readonly(파일을 만들라고 시키지 마라)."),
            "분량 — prompt.md 가 2만자를 넘으면 나눠 부른다(넘기면 도구가 경고한다)."]
@@ -343,20 +345,10 @@ def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py
 # 261221 team-infra — `--vendor codex,agy,grok --level=+2` 로 불렀더니 세 벤더 모두 설정 기본값(terra medium·hydrogen low·grok-4.6 low)으로 돌았다.
 # 레벨은 라벨뿐인데 경고가 **끝에** 나와 돈·시간을 쓴 뒤였다 → 시작 전에 멈춘다.
 def _level_cells(level) -> list:
-    """desk_tiers.tsv 에서 그 레벨의 칸 이름들(최대 8개). 못 읽으면 빈 목록."""
+    """일반 과업 사다리(`ladder.tsv` = LADDER.md 와 같은 회차)에서 그 레벨의 1~5번 칸. 못 읽으면 빈 목록."""
     try:
-        import csv
-        n = int(str(level).strip())
-        tsv = pathlib.Path(__file__).resolve().parents[2] / "d260810_multivendor_audit_harness" / "generated" / "desk_tiers.tsv"
-        out = []
-        with open(tsv, encoding="utf-8") as fh:
-            for r in csv.DictReader(fh, delimiter="\t"):
-                try:
-                    if int((r.get("level") or "x").replace("+", "")) == n:
-                        out.append(r["cell"])
-                except ValueError:
-                    continue
-        return out[:8]
+        import seats
+        return [f"{r['seat']}번 {r['cell']}" for r in seats.ladder_seats(level)]
     except Exception:
         return []
 
@@ -370,7 +362,8 @@ def label_only(level, rank, model, tier, vendor_arg) -> str | None:
     cells = _level_cells(level) if level is not None else []
     tail = f" 레벨 {level} 의 칸: {' · '.join(cells)}." if cells else ""
     return (f"`--level`·`--rank` 는 라벨뿐이다 — `--vendor {vendor_arg}` 만 주면 모델·노력이 설정 기본값으로 돌아 사다리 칸과 달라진다(돈·시간이 그 뒤에 든다). "
-            f"칸대로 부르려면 `--tier B?` 로 부르거나, `--model`·`--effort` 를 칸 그대로 같이 줘라.{tail}")
+            f"벤더를 하나만 주고 `--level`(+`--rank`) 를 주면 칸의 모델·노력을 도구가 채운다 — 여러 벤더면 벤더마다 `--model`·`--effort` 를 칸 그대로 줘라. "
+            f"(`--tier B?` 는 데스크 비용 등급 전용이다 — 일반 과업에 쓰지 마라.){tail}")
 
 
 _READ_VERB = re.compile(r"read_file|읽어|읽고|읽은 ?뒤|열어|파일을 ?(읽|열|확인)|cat |open\(")
@@ -723,11 +716,11 @@ def _self_test() -> int:
     assert len(_xv) == 2 and _xv[0].startswith("✅") and _xv[1].startswith("⚠ 확인 실패") and x_verify("없음") == []; n += 1
     assert codex_403_hint([{"vendor": "codex", "error": "Reconnecting... 5/5 (unexpected status 403 Forbidden: Unknown error, url: wss://chatgpt.com/backend-api/codex/responses)"}], count=1646).count("1646") == 1 and codex_403_hint([{"vendor": "codex", "error": "timeout"}], count=1) is None; n += 1
     assert "--vendor agy" in plan("웹 시제품을 만들어 브라우저로 확인", "proj:x") and "--vendor grok" in plan("X 원문 최신 반응 발견", "proj:x"); n += 1
-    assert "--tier B2" in pl and "--stage research" in pl and "--write-mode readonly" in pl and "--caller proj:x" in pl; n += 1
+    assert "--level -3" in pl and "--vendor codex" in pl and "--tier" not in pl.split("\n\n")[0] and "--stage research" in pl and "--write-mode readonly" in pl and "--caller proj:x" in pl; n += 1
     pl = plan("결과를 report.md 로 저장하라", None)
     assert "--stage write" in pl and "--write-mode isolated" in pl and "--expect-file" in pl and "<내 주소>" in pl; n += 1
-    assert "--tier B4" in plan("이 초안을 적대적으로 검증하라") and "--stage critic" in plan("이 초안을 비판하라"); n += 1
-    assert "--tier B3" in plan("그냥 알아서"); n += 1
+    assert "--level +2" in plan("이 초안을 적대적으로 검증하라") and "--stage critic" in plan("이 초안을 비판하라"); n += 1
+    assert "--level 0 " in plan("그냥 알아서") and "--tier" not in plan("그냥 알아서").split("\n\n")[0]; n += 1
     import io
     raw = io.StringIO(); q = QuietOut(raw)
     q.write("  ▶ codex 시도 1/3 · 한 시도 상한 1200초\n  ▶ codex 시도 2/3 · 한 시도 상한 1200초\n  ℹ️ codex 페이스: 사용 1%\n  ⏱ 최악 소요 60분\n  ⚠️ 진짜 경고\ncodex  OK\n  📉 codex 할당 변화(호출 앞→뒤): codex·weekly 0%p\n  📉 codex 할당 변화(호출 앞→뒤): codex·weekly 3%p\n끝줄 개행 없음")

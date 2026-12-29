@@ -1,0 +1,5 @@
+level	seat	cell	vendor	cell_level	promoted	hull	theta	cost_index	n_src	ladder_round
+-1	1	sol 6.2|low	OpenAI	-1		1	0	0	1	r99
+-1	2	gemini helium|medium	Google	-1		1	0	0	1	r99
+0	1	sol 6.1|medium	OpenAI	0		1	0	0	1	r99
+0	2	sonnet 5.6|low	Anthropic	0		1	0	0	1	r99
