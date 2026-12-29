@@ -938,6 +938,30 @@ def _limits_guards():
     return _gg._limits()
 
 
+def apply_ladder_fill(args, err):
+    """🆕 261229 — `--level L [--rank N]` + 벤더 하나(또는 번호)면 사다리 칸의 모델·노력을 채운다(거부하지 않고).
+    261230 — 「라벨뿐이다」 경고(ignored_argument_warnings)보다 **먼저** 불러야 한다(월렛 실측: 모델은 채워졌는데 경고가 낡은 값으로 떠 안 채운 줄 알았다).
+    채웠으면 {vendor, model, effort, seat, cell}, 아니면 None. `err(msg)` 는 부를 수 없는 칸일 때 부른다."""
+    if not (args.level is not None and not args.model and not args.tier and os.environ.get("FANOUT_SELFTEST") != "1"
+            and "," not in (args.vendor or "") and (args.vendor or "").strip() not in ("", "all")):      # 벤더 하나를 줬을 때만 — 이미 정해진 벤더 목록(picked)과 어긋나지 않게
+        return None
+    import seats as _seats
+    try:
+        _pk = _seats.ladder_pick(args.level, args.rank, (args.vendor or "").strip(),
+                                 {v: known_models(v) for v in vendors.VENDORS})
+    except ValueError as _ve:
+        err(str(_ve))
+        return None
+    except Exception as _ex:
+        print(f"  ⚠️ 사다리 칸 자동 채움 실패: {_ex}", file=sys.stderr)
+        return None
+    args.vendor, args.model = _pk["vendor"], _pk["model"]
+    if not args.effort:
+        args.effort = _pk["effort"]
+    print(f"  🪑 사다리 레벨 {args.level} · {_pk['seat']}번 {_pk['cell']} → {args.vendor} {args.model} {args.effort or ''}", file=sys.stderr)
+    return _pk
+
+
 def ignored_argument_warnings(args, given, picked, mode, cfg):
     """명시한 옵션만 검사한다. 혼합 벤더에서는 무시하는 벤더를 밝힌다."""
     def has(*names):
@@ -2407,6 +2431,19 @@ def _cancelled_self_test():
     cancelled["vendor"] = "grok"
     assert is_grok_cancelled("grok", cancelled)
     assert not is_definitive(cancelled["error"])
+    # 261230 — 사다리 칸 자동 채움: 모델까지 채우고, 「라벨뿐이다」 경고보다 먼저 부른다
+    import types as _ty
+    _src = pathlib.Path(__file__).read_text(encoding="utf-8")
+    assert _src.index("    apply_ladder_fill(args, p.error)") < _src.index("    for warning in ignored_argument_warnings(args, given"), "채움이 경고보다 늦다"
+    _a = _ty.SimpleNamespace(level="-1", rank=1, model=None, tier=None, vendor="codex", effort=None)
+    os.environ["FANOUT_SELFTEST"] = "0"
+    try:
+        _pk = apply_ladder_fill(_a, lambda m: (_ for _ in ()).throw(AssertionError(m)))
+    finally:
+        os.environ["FANOUT_SELFTEST"] = "1"
+    assert _pk and _a.model and _a.effort and _a.vendor == "codex", "모델·노력을 안 채운다"
+    _b = _ty.SimpleNamespace(level="-1", rank=1, model=None, tier=None, vendor="", effort=None)
+    assert apply_ladder_fill(_b, print) is None and _b.model is None, "벤더 없이는 채우지 않는다"
     assert err_kind("429 quota exhausted") == "한도"
     assert err_kind("429 too many requests") == "속도"
     assert err_kind("Reconnecting... 5/5 (unexpected status 403 Forbidden: Unknown error, url: wss://chatgpt.com/backend-api/codex/responses)") == "속도", "codex 403 이 속도 갈래가 아니다"
@@ -4059,6 +4096,7 @@ def main() -> int:
         if not picked:
             return 2
     mode = args.write_mode or cfg["write_mode"]["default"]
+    apply_ladder_fill(args, p.error)          # 261230 — 경고보다 먼저(채운 모델을 경고가 보게)
     for warning in ignored_argument_warnings(args, given, picked, mode, cfg):
         print(f"  ⚠️ {warning}")
     import guards as _gxw
@@ -4073,23 +4111,6 @@ def main() -> int:
     _e = _g.stage_check(args.stage, args.expect_file, mode)
     if _e:
         _gerr("stage", _e)
-    # 🆕 261229 — `--level L [--rank N]` + 벤더 하나(또는 번호)면 사다리 칸의 모델·노력을 채운다(거부하지 않고)
-    if (args.level is not None and not args.model and not args.tier and os.environ.get("FANOUT_SELFTEST") != "1"
-            and "," not in (args.vendor or "") and (args.rank is not None or (args.vendor or "").strip() not in ("", "all"))):
-        import seats as _seats
-        try:
-            _pk = _seats.ladder_pick(args.level, args.rank, (args.vendor or "").strip() if (args.vendor or "").strip() != "all" else None,
-                                     {v: known_models(v) for v in vendors.VENDORS})
-        except ValueError as _ve:
-            p.error(str(_ve))
-        except Exception as _ex:
-            print(f"  ⚠️ 사다리 칸 자동 채움 실패: {_ex}", file=sys.stderr)
-            _pk = None
-        if _pk:
-            args.vendor, args.model = _pk["vendor"], _pk["model"]
-            if not args.effort:
-                args.effort = _pk["effort"]
-            print(f"  🪑 사다리 레벨 {args.level} · {_pk['seat']}번 {_pk['cell']} → {args.vendor} {args.model} {args.effort or ''}", file=sys.stderr)
     _e = None if os.environ.get("FANOUT_SELFTEST") == "1" else _g.label_only(args.level, args.rank, args.model, args.tier, args.vendor)   # 자체 시험은 라벨뿐 경고 경로를 쓴다
     if _e:
         _gerr("label", _e)
