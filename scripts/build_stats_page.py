@@ -264,6 +264,86 @@ summary { cursor: pointer; color: #3d4a7a; font-size: .95rem; }
 """
 
 
+def _spend_table(rows, tot, d24=None, n=15):
+    head = ["| 순위 | 직원 | 주간 $ | 비중 | 지난주 대비 | " + ("24시간 $ | " if d24 is not None else "") + "왜 큰가 |",
+            "|---|---|---:|---:|---:|" + ("---:|" if d24 is not None else "") + "---|"]
+    out = list(head)
+    for i, r in enumerate(rows[:n], 1):
+        prev = r.get("prev")
+        delta = "-" if prev is None else (f"{r['total'] - prev:+,.0f}" + (f" ({100*(r['total']/prev-1):+.0f}%)" if prev > 1 else " (신규)"))
+        c24 = f"{d24.get(r['who'], 0):,.0f} | " if d24 is not None else ""
+        out.append(f"| {i} | {r['who']} | {r['total']:,.0f} | {100*r['share']:.1f}% | {delta} | {c24}{r['cause']} |")
+    rest = sum(r["total"] for r in rows[n:])
+    out.append(f"| | 나머지 {max(len(rows) - n, 0)}곳 | {rest:,.0f} | {100*rest/(tot or 1):.1f}% | | " + ("| " if d24 is not None else "") + " |")
+    out.append(f"| | **합계** | **{tot:,.0f}** | | | " + ("| " if d24 is not None else "") + " |")
+    return "\n".join(out)
+
+
+def spenders_md():
+    """🆕 261231 — 「누가 얼마나 쓰나」 한 화면: 직원별 클로드 비용(직접+fanout, 정가 환산) · 지난주 대비 · 24시간 · 원인 한 줄 · 다른 벤더 칸 · 한도 소진 예상.
+    scripts/claude_spenders.py 가 센다(스크립트만, 모델 없음). 주차별 한 장은 reports/spenders_<주 시작>.md 로 남는다."""
+    import subprocess, sys as _sys
+    base = pathlib.Path(__file__).resolve().parent
+    out = pathlib.Path.home() / ".brain_runs" / "claude_spenders.json"
+    try:
+        subprocess.run([_sys.executable, str(base / "claude_spenders.py"), "--json", str(out)], capture_output=True, timeout=900)
+        d = json.loads(out.read_text(encoding="utf-8"))
+    except Exception:
+        return ""
+    W, D = d["windows"]["week"], d["windows"]["24h"]
+    d24 = {r["who"]: r["total"] for r in D["rows"]}
+    tbl = _spend_table(W["rows"], W["total_usd"], d24)
+    # 주차별 한 장(날짜 붙여 보존) — 지난 주는 확정, 이번 주는 진행 중
+    rep = base.parent / "reports"
+    try:
+        for f in sorted(rep.glob("spenders_??????.json")):
+            j = json.loads(f.read_text(encoding="utf-8"))
+            rows, tot = j["rows"], j.get("total_usd", 0)
+            f.with_suffix(".md").write_text(
+                f"---\ntype: report\ndomain: code\nstatus: active\nprogram: multivendor-wiring\ncreated: {f.stem[-6:]}\nupdated: {datetime.date.today():%y%m%d}\n---\n"
+                f"# 직원별 클로드 비용 — 주 시작 {j['week_start'][:16]}\n\n정가 환산 $ · 직접 대화+fanout · 맥미니 기록만.\n\n" + _spend_table(rows, tot) + "\n", encoding="utf-8")
+    except Exception:
+        pass
+    mds = sorted(rep.glob("spenders_??????.md"))[-4:]
+    links = " · ".join(f"[{m.stem[-6:]}주](/doc?p=Code/d260817_multivendor_cli_wiring/reports/{m.name})" for m in reversed(mds))
+    # 다른 벤더 칸(fanout 호출 기준 · 원장 caller)
+    ov = sorted(((r["who"], r["other_vendors"]) for r in W["rows"] if r.get("other_vendors")), key=lambda x: -sum(x[1].values()))[:10]
+    vs = ["codex", "agy", "grok", "mimo"]
+    otbl = ["| 직원 | " + " | ".join(vs) + " | 합 |", "|---|" + "---:|" * (len(vs) + 1)]
+    for who, o in ov:
+        otbl.append(f"| {who} | " + " | ".join(f"{o.get(v, 0):,.0f}" if o.get(v) else "-" for v in vs) + f" | {sum(o.values()):,.0f} |")
+    note = ""
+    try:
+        w0 = datetime.datetime.fromisoformat(d["week_start"]); n0 = datetime.datetime.fromisoformat(d["now"])
+        rem = next(q[2] for q in _QSUM if q[0] == "claude" and "all models" in q[1])
+        rst = next(q[3] for q in _QSUM if q[0] == "claude" and "all models" in q[1])
+        used = 1 - rem
+        el = (n0 - w0).total_seconds() / 3600
+        rate = used / el
+        h_avg = rem / rate if rate else None
+        ratio = (D["total_usd"] / 24) / (W["total_usd"] / el) if W["total_usd"] else 1
+        h_now = h_avg / ratio if ratio else None
+        f = lambda h: (n0 + datetime.timedelta(hours=h)).strftime("%m-%d %H시")
+        gap = lambda h: (rst - (n0 + datetime.timedelta(hours=h))).total_seconds() / 3600
+        verdict = lambda h: f"{f(h)} 바닥(초기화 {gap(h):.0f}시간 전)" if gap(h) > 0 else "초기화 전에는 바닥나지 않음"
+        note = (f"**클로드 주간 한도 {100*used:.0f}% 사용(남음 {100*rem:.0f}%)**, 초기화 {rst.strftime('%m-%d %H시')}. "
+                f"창 평균 속도면 {verdict(h_avg)}, 최근 24시간 속도(평균의 {ratio:.1f}배)면 {verdict(h_now)}. 한도 %는 모든 기기 합이고 아래 $는 맥미니뿐이다.")
+    except Exception:
+        pass
+    rw = W.get("rewrite_usd", 0); cw = W.get("cache_write_usd", 0)
+    why = (f"가장 큰 원인: **1시간 넘게 쉬었다 깨어난 세션이 대화 전체를 다시 쓰는 값 ${rw:,.0f}**(전체의 {100*rw/(W['total_usd'] or 1):.0f}%, 캐시 쓰기 ${cw:,.0f} 중). "
+           f"캐시 유지는 거의 1시간짜리({100*(W.get('cache_write_1h_share') or 0):.0f}%)라 5분이 아니라 1시간이 기준이다.")
+    return ("\n## 누가 얼마나 쓰나 — 직원별 클로드 비용 (정가 환산 $)\n\n" + note + "\n\n" + why + "\n\n" + tbl +
+            f"\n\n지난주 합계 ${d.get('prev_week_total_usd', 0):,.0f} → 이번 주(진행 중) ${W['total_usd']:,.0f}. 주차별 기록: {links}\n"
+            "\n### 다른 벤더 — fanout으로 부른 값(직원별 · 주간 · 추정 $)\n\n" + "\n".join(otbl) +
+            "\n\ncodex 직접 사용(앱)은 60일 $237 · 36호출로 작고 기록에 직원 이름이 없어 못 가른다. Gemini(agy)·Grok·MiMo는 fanout으로만 쓰이므로 이 표가 전부다. 이 기기 기록만.\n"
+            "\n### 공개(GitHub) 검토 — 추천: fanout 저장소 안에 넣는다(따로 저장소는 만들지 않는다)\n\n"
+            "- **까닭 1** 세션별·프로젝트별 비용을 세는 공개 도구(ccusage 같은)가 이미 있어 단독 저장소는 겹친다. 우리만의 것은 「직원(주소)별 + fanout 원장 합산 + 두 번 세기 방지 + 한도 소진 예상」이고, 이는 fanout 쓰는 사람에게만 뜻이 있다.\n"
+            "- **까닭 2** 새 공개 저장소는 사용자 승인이 필요하다 — fanout 저장소 안 갱신은 기존 승인 범위다.\n"
+            "- **새지 않게** 직원 이름 규칙은 환경변수(`SPENDERS_NAME_REGEX`)로 빼 두었고 코드에 우리 주소·경로는 없다. 올리기 전 공개 점검(개인정보 0건)을 거친다.\n"
+            "\n<p class=\"note\">직접 대화(세션 기록)+fanout으로 부른 클로드의 합. 구독 청구액이 아니라 토큰×단가 환산이다. 주간 창 " + f"{d['week_start'][5:16]}~{d['now'][5:16]}.</p>\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--file", action="append")
@@ -389,6 +469,7 @@ app_preview: preview.png
 - 벤더 5곳의 잔량을 6시간마다 읽어 이 화면에 올린다
 - 사용자가 허용하면 새 판(fanout 2.57)을 GitHub 공개 저장소에 올린다
 
+{spenders_md()}
 <p class="note">직접 대화(그림자) 추정 {sh_usd}({sh_period})는 fanout 비용과 따로 센다 — 합치지 않는다. 사용량이지 잔량이 아니다.</p>
 """ + _keep, encoding="utf-8")
     print(f"✅ {OUT}/stats.html — 대장 {n}줄 · 깨진 {broken} · 일 {len(days)}")
