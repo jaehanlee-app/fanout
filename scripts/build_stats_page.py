@@ -180,6 +180,9 @@ def shadow_section():
 
 
 
+_QSUM = []   # (벤더, 항목, 남음 0~1, 초기화 시각) — 공간 맨 위 숫자용
+
+
 def quota_section(daily, calls7):
     """🆕 261230 — 벤더별 **잔량·초기화 일정**과 **최근 7일 사용**을 한 곳에. 잔량은 각 벤더 자체 화면·API 값(`fanout --quota` 캐시)이다.
     조회는 빌드 때마다 새로 한다(grok 은 브라우저라 십수 초). 못 읽은 벤더는 못 읽었다고 적는다 — 빈칸을 0 으로 읽지 않는다."""
@@ -206,6 +209,7 @@ def quota_section(daily, calls7):
         return f"{d}일 {h}시간 뒤" if d else f"{h}시간 {r % 3600 // 60}분 뒤"
 
     rows = []
+    _QSUM.clear()
     for v in ("claude", "codex", "agy", "grok", "mimo"):
         ent = cache.get(v) or {}
         age = f'{(now.timestamp() - ent["t"]) / 60:.0f}분 전' if ent.get("t") else "-"
@@ -219,6 +223,7 @@ def quota_section(daily, calls7):
             bar = "█" * round(used / 10) + "░" * (10 - round(used / 10))
             dt = _q.reset_dt(r.get("reset"))
             dt = dt.astimezone() if dt else None
+            _QSUM.append((v, re.sub(r"구독 \S+", "구독", f'{r.get("group") or ""} {r.get("window") or ""}').strip(), rem, dt))
             rst = f'{dt.strftime("%m-%d %H:%M")} ({rel(dt)})' if dt else "화면·API가 초기화 시각을 안 준다"
             rows.append((v, re.sub(r"구독 \S+@\S+|구독 \w+\*+@\S+", "구독", f'{r.get("group") or ""} · {r.get("window") or ""}'), f'{bar} {used}% 씀', f'남음 {round(100*rem)}%', rst, age))
     w7 = sorted(daily)[-7:]
@@ -229,6 +234,34 @@ def quota_section(daily, calls7):
             '<b>달러 잔액이 아니라 구독 한도의 %다.</b></div>'
             + table(["벤더", "한도 항목", "사용", "남음", "다음 초기화", "읽은 때"], rows, right=[])
             + '<h3>최근 7일 사용 (fanout 대장 · 추정 $)</h3>' + table(["벤더", "호출", "추정 $"], wk, right=[1, 2]))
+
+CSS = """/* 도구 창구형(배선팀) — 남음 %와 초기화가 주인공 · 서버가 .space 를 앞에 붙이므로 main 을 쓰지 않는다 */
+.svc { background: #232a45; color: #eef0fa; border-radius: 18px; padding: 1.1rem 1.3rem; }
+.svc .kind { margin: 0; font-size: .8rem; letter-spacing: .08em; color: #b7c0e6; }
+.svc h1 { margin: .15rem 0 .35rem; font-size: 1.9rem; color: #fff; }
+.svc .state { margin: 0; font-size: .95rem; color: #dfe3f5; }
+.pill { display: inline-block; border-radius: 999px; padding: .05rem .6rem; background: #1f9d55; color: #fff; font-weight: 600; margin-right: .4rem; }
+.pill.warn { background: #c27c0e; }
+.nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 1rem 0 1.4rem; border-top: 1px solid #dde1f0; border-bottom: 1px solid #dde1f0; }
+.nums p { margin: 0; padding: .8rem 1rem; font-size: .8rem; color: #566; }
+.nums p + p { border-left: 1px solid #dde1f0; }
+.nums b { display: block; font: 600 1.6rem/1.2 ui-monospace, Menlo, monospace; color: #3d4a7a; }
+h2 { font-size: 1.15rem; margin: 1.8rem 0 .6rem; color: #3d4a7a; }
+.note { font-size: .85rem; color: #667; margin-top: 1.2rem; }
+summary { cursor: pointer; color: #3d4a7a; font-size: .95rem; }
+@media (max-width: 600px) {
+  .nums { grid-template-columns: 1fr; }
+  .nums p + p { border-left: 0; border-top: 1px solid #dde1f0; }
+  .nums b { font-size: 1.4rem; }
+  .svc h1 { font-size: 1.5rem; }
+}
+@media (prefers-color-scheme: dark) {
+  .svc { background: #2d3558; }
+  .nums, .nums p + p { border-color: #3d4466; }
+  .nums p, .note { color: #aab; }
+  .nums b, h2, summary { color: #a9b6ee; }
+}
+"""
 
 
 def main():
@@ -301,7 +334,7 @@ th,td{{border-bottom:1px solid #e5e5e5;padding:4px 8px;text-align:left}}td.r{{te
 <h1>fanout 사용량·비용 요약</h1>
 <p><b>호출 수·사용량·실패를 보는 화면</b> · 마지막 생성 {now}<br><span style="color:#555">대장 {n:,}줄 · {first} ~ {last} · 깨진 줄 {broken}</span></p>
 <div class="sum">fanout 대장 {fan_usd} · 직접 대화(그림자) 추정 {sh_usd} — 따로 셈, 합치지 않음<br><span style="font-weight:400;font-size:13px;color:#555">fanout {days_n}일 · 그림자 {sh_period}</span></div>
-<div class="note">⚠️ 사용량이며 잔량이 아니다 · 보고값과 추정값은 별도(합치지 않음).<br>하네스를 지난 호출만, 이 기기의 대장만 읽었다. 추정 $는 실제 청구액이 아니라 토큰×단가 환산치다.</div>
+<p class="hint">사용량이며 잔량이 아니다 · 보고값과 추정값은 별도(합치지 않음).<br>하네스를 지난 호출만, 이 기기의 대장만 읽었다. 추정 $는 실제 청구액이 아니라 토큰×단가 환산치다.</p>
 {quota_html}
 {shadow_html}
 <h2>fanout — 일별 추정 비용 (최근 {a.days}일, 벤더별 누적)</h2>{stacked(days, daily, vendors)}
@@ -315,24 +348,48 @@ th,td{{border-bottom:1px solid #e5e5e5;padding:4px 8px;text-align:left}}td.r{{te
     (OUT / "stats.html").write_text(page, encoding="utf-8")
     preview(days, daily, dcalls, vendors, OUT / "preview.png", _st[0] if _st else None)
     _old = (OUT / "index.md").read_text(encoding="utf-8") if (OUT / "index.md").exists() else ""
-    _keep = _old[_old.index("\n## "):] if "\n## " in _old else ""   # 261225 — 손으로 쓴 `## ` 절(규칙 숙지 등)은 다시 만들 때 지우지 않는다
+    _keep = _old[_old.index("\n## 최근"):] if "\n## 최근" in _old else ""   # 261225 — 손으로 쓴 `## ` 절(규칙 숙지 등)은 다시 만들 때 지우지 않는다
+    _ok = {v for v, *_ in _QSUM}
+    _miss = [v for v in ("claude", "codex", "agy", "grok", "mimo") if v not in _ok]
+    _pct = [q for q in _QSUM if q[2] is not None and q[2] < 1]
+    _tight = min(_pct, key=lambda q: q[2]) if _pct else None
+    _soon = min((q for q in _QSUM if q[3] and q[3] > datetime.datetime.now().astimezone()), key=lambda q: q[3], default=None)
+    _state = ('<span class="pill">● 5곳 모두 읽힘</span>' if not _miss else f'<span class="pill warn">● {len(_miss)}곳 못 읽음 ({", ".join(_miss)})</span>')
+    if _tight and _tight[2] < 0.1:
+        _state = f'<span class="pill warn">● {_tight[0]} 한도 {round(100*_tight[2])}% 남음</span>' + ("" if not _miss else f' ({", ".join(_miss)} 못 읽음)')
+    _t1 = f'{round(100*_tight[2])}%' if _tight else "-"
+    _t1n = f'{_tight[0]} · {_tight[1]}' if _tight else "읽은 값 없음"
+    _t2 = _soon[3].strftime("%m-%d %H:%M") if _soon else "-"
+    _t2n = f'다음 초기화 · {_soon[0]} {_soon[1]}' if _soon else "다음 초기화"
+    (OUT / "style.css").write_text(CSS, encoding="utf-8")
     (OUT / "index.md").write_text(f"""---
-title: 배선팀 — fanout 사용량·비용
+title: 배선팀 — fanout
+color: "#3d4a7a"
+layout: default
 app: _meta/site/@proj_multivendor-wiring/stats.html
 app_preview: preview.png
 ---
-# 🔌 fanout 사용량·비용
 
-**호출 수·사용량·실패를 보는 화면** · 마지막 생성 {now}
+<div class="svc">
+<p class="kind">도구 · 다른 회사 AI 호출 창구(fanout)</p>
+<h1>벤더 한도·사용량</h1>
+<p class="state">{_state} 읽은 때 {now}</p>
+</div>
 
-**fanout 대장 {fan_usd} · 직접 대화(그림자) 추정 {sh_usd} — 따로 셈, 합치지 않음** (fanout {days_n}일 · 그림자 {sh_period})
+<div class="nums">
+<p><b>{_t1}</b>남음 · 가장 빠듯한 한도<br>{_t1n}</p>
+<p><b>{_t2}</b>{_t2n}</p>
+<p><b>{fan_usd}</b>fanout 대장 {days_n}일 추정 비용</p>
+</div>
 
-> ⚠️ 사용량이며 잔량이 아니다 · 보고값과 추정값은 별도(합치지 않음).
+벤더별 사용 %·남음·초기화 시각과 일별 비용 그림은 아래 **사용량 화면**에서 본다(6시간마다 새로 조회).
 
-다른 벤더 호출은 전부 `fanout` 하나를 지난다. 그 호출 대장에서 벤더·부른 쪽·모델별 호출 수와 비용, 일별 추이, 실패 갈래를 요약했다. 6시간마다 자동 갱신된다(직접 대화 구간은 하루 1회).
+## 지금 하는 일
 
-- 도구 설명: [README](/doc?p=Code/d260817_multivendor_cli_wiring/README.md) · [사다리](/doc?p=Code/d260817_multivendor_cli_wiring/VENDOR_LADDER.md)
-- 수동 갱신(자동이 멈췄을 때만): `python3 Code/d260817_multivendor_cli_wiring/scripts/build_stats_page.py`
+- 벤더 5곳의 잔량을 6시간마다 읽어 이 화면에 올린다
+- 사용자가 허용하면 새 판(fanout 2.57)을 GitHub 공개 저장소에 올린다
+
+<p class="note">직접 대화(그림자) 추정 {sh_usd}({sh_period})는 fanout 비용과 따로 센다 — 합치지 않는다. 사용량이지 잔량이 아니다.</p>
 """ + _keep, encoding="utf-8")
     print(f"✅ {OUT}/stats.html — 대장 {n}줄 · 깨진 {broken} · 일 {len(days)}")
 
