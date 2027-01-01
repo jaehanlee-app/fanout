@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2027-01-01 (2) — 2.59.1 · 볼트 밖 사본(team-infra 안): `scripts/publish_spool_copy.py` — 창구가 도는 코드(src·scripts·config·사다리표 스냅샷)를 `~/apps/fanout/` 으로 복사·해시 기록·읽기 전용 잠금(`--restart` 로 창구 재기동, `--check` 로 원본과 같은지 점검). 사본에서 띄운 창구로 codex 호출 1건 끝까지 성공(exit 0) · 창구 launchd 본보기 `scripts/launchd/com.board-mail.fanout-spool.plist`(경로 `__HOME__` 자리표시)
+
 ## 2027-01-01 — 2.59.0 · 대행 창구 동시 수·자리 대기(team-infra 지시 2건): ① 창구 동시 2→**8**(config `run_limits.spool.max_concurrent`, 재시작 없이 조정) · 한 caller 는 **3까지** · 창구를 다시 켜도 집어 간 요청을 잃지 않는다(죽은 것은 req 로 되돌려 다시 돌리고, 도는 것은 이어받아 결과를 모은다) · 창구가 부른 fanout 도 slots.py 자리를 잡아 기기 전체 codex 는 12 이하(실측 자리 12 점유) · 짧은 호출 8건 동시 → 8/8 성공 ② 자리 대기 상한을 호출이 정한다(`--slot-wait`·`FANOUT_SLOT_WAIT`·limits `slot_wait_sec`, 기본 900) · 상한을 넘겨 통과한 호출은 경고를 찍고 대장 `slot_passed`·`slot_wait_sec` 로 남긴다 · **기다린 시간은 `--deadline` 에서 깎인다**(확인·문서화) — 대기 뒤 남은 시간으로 한 시도 상한을 다시 자르고, 대기 중 마감이 지났으면 부르지 않는다(전엔 대기 뒤에도 원래 상한으로 돌아 마감을 넘길 수 있었다) ③ 시험이 실제 단가표의 한시 프로모(12/31 만료)에 기대 날짜가 지나며 깨지던 것을 고정 단가로 고침. fanout 463 · spool 22 · slots 5
 
 ## 2026-12-31 — 2.58.0 · 직원별 클로드 비용 순위(team-infra·사용자 지시): `scripts/claude_spenders.py` — 세션 기록의 직접 대화+원장의 fanout 클로드를 **직원(세션 이름의 주소)별**로 합쳐 정가 환산 $ 순위·지난주 대비·24시간·원인 한 줄·타 벤더 fanout 칸을 낸다. 두 번 세기 방지(fanout 자식 세션은 직접 집계에서 뺌), 주차별 `reports/spenders_<주시작>.md` 보존, 공간 화면에 6시간마다 게시. 실측(맥미니, 12/25~12/31): 합계 $1,507, **캐시 쓰기의 99%가 1시간짜리 — 「5분 넘게 쉬면 다시 쓴다」는 틀렸다**: 1시간 넘게 쉰 뒤 대화 전체 재쓰기가 캐시 쓰기 $957 중 $858(전체의 57%) · 직원 이름 규칙은 `SPENDERS_NAME_REGEX`
