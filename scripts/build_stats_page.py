@@ -6,6 +6,7 @@
 ⚠️ 금액은 벤더보고($)와 추정($, 토큰×단가)이 섞여 있다 — 출처별로 갈라 보인다. 「쓴 양」이지 「남은 양」이 아니다.
 ⚠️ 하네스를 지난 호출만 잡힌다. 이 기기의 대장만 읽는다(기본).
 """
+import sys
 import re, argparse, collections, datetime, html, json, pathlib
 
 VAULT = pathlib.Path(__file__).resolve().parents[3]
@@ -483,3 +484,8 @@ app_preview: preview.png
 
 if __name__ == "__main__":
     main()
+    try:      # 270102 — Grok 몫 80% 경보(자기 몫을 넘긴 직원에게만, 창마다 한 번). 페이지 빌드가 6시간마다 도니 같이 돌린다
+        import subprocess as _sp
+        _sp.run([sys.executable, str(pathlib.Path(__file__).resolve().parent / "grok_share_alert.py")], capture_output=True, timeout=120)
+    except Exception:
+        pass

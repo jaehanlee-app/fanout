@@ -236,7 +236,7 @@ def gemini_first(task: str, lvl: int, stage: str):
     if not pp.get("enabled") or stage in ("critic", "defense"):
         return None
     kind = next((k for k, pat in _GEMINI_KINDS if re.search(pat, task or "")), None)
-    if not kind or not (pp.get("gemini_kinds") or {}).get(kind):
+    if not kind or not (pp.get("gemini_kinds") or {}).get(kind) or lvl in ((pp.get("off_levels") or {}).get(kind) or []):
         return None
     try:
         import seats
@@ -363,6 +363,12 @@ def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py
         stage = "write"
     mode = "isolated" if writes else "readonly"
     _rt = match_route(t)
+    if _rt and _rt.get("owners") and (caller or "") not in _rt["owners"]:
+        # 270102 — Grok 주간 한도는 검색 전담 자리가 나눠 쓴다: X 검색은 명령 대신 맡는 자리를 먼저 알려 준다(직접 부르는 것은 막지 않는다)
+        return (f"이 일은 직접 Grok 으로 부르지 말고 **맡는 자리에 부탁**하라 — {_rt['delegate']}.\n"
+                f"  · 「{_rt['label']}」 는 Grok 주간 한도를 쓴다(한 창에 100% 를 쓴 적이 있다). 검색 전담 자리({', '.join(_rt['owners'])}) 가 나눠 쓴다.\n"
+                "  · 그래도 직접 불러야 하면(막지 않는다) 이 명령을 쓰되 사유 문구를 바꾸지 마라:\n    "
+                + route_cmd(_rt, caller, fanout_path).replace(" --", " \\\n    --"))
     if _rt:
         return ("복붙할 명령(실행 안 함):\n  " + route_cmd(_rt, caller, fanout_path).replace(" --", " \\\n    --") + "\n\n"
                 f"  · 기능 칸 「{_rt['label']}」 — {_rt['vendor']} {_rt['model']}. 상태: {_rt['status']}.\n"
@@ -753,6 +759,13 @@ def _self_test() -> int:
     assert not label_only("2", None, "gpt-6.2-sol", None, "codex") and not label_only("2", None, None, "B2", "codex") and not label_only(None, None, None, None, "codex") and not label_only("2", None, None, None, None); n += 1
     assert grok_read_conflict(["grok"], "readonly", "README.md 파일을 읽고 요약하라") and grok_read_conflict(["grok"], "readonly", "src/x.py 를 read_file 로 열어라")
     assert not grok_read_conflict(["grok"], "readonly-project", "README.md 를 읽고 요약하라") and not grok_read_conflict(["codex"], "readonly", "README.md 를 읽고") and not grok_read_conflict(["grok"], "readonly", "한 줄 요약해 줘"); n += 1
+    # 270102 X 검색 위임: 걸릴 말·안 걸릴 말, 맡는 자리 안내, 맡는 자리 호출자에겐 명령
+    assert match_route("X에서 반도체 관련 최신 글을 찾는다") and match_route("X에서 반도체 관련 최신 글을 찾는다")["key"] == "x_signal"; n += 1
+    for _neg in ("그래프의 X축 눈금을 고쳐 줘", "x값을 대입해 계산", "X에서 Y를 빼면 얼마인가", "NEXT 검색 기능"):
+        assert not (match_route(_neg) or {}).get("key") == "x_signal", _neg; n += 1
+    _pd = plan("X에서 반도체 관련 최신 글을 찾는다", "<주소>")
+    assert "맡는 자리에 부탁" in _pd and "<주소>" in _pd and "<주소>" in _pd and "<주소>" in _pd; n += 1
+    assert "맡는 자리" not in plan("X에서 반도체 관련 최신 글을 찾는다", "<주소>") and "--vendor grok" in plan("X에서 반도체 관련 최신 글을 찾는다", "<주소>"); n += 1
     # 270102 Gemini 먼저·grok 아낌
     _lim0 = globals()["_plan_prefer"]
     globals()["_plan_prefer"] = lambda: {"enabled": True, "gemini_kinds": {"번역·다듬기": True, "정리": True, "분류·형식": False, "초안": True}, "grok_note": True}
@@ -769,6 +782,8 @@ def _self_test() -> int:
             assert "--vendor codex" in _cmd; n += 1
         assert gemini_first("로그를 분류해 줘", -1, "research") is None; n += 1   # 종류 꺼짐
         assert gemini_first("번역해 줘", -1, "critic") is None; n += 1            # 비판 자리엔 안 권한다
+        globals()["_plan_prefer"] = lambda: {"enabled": True, "gemini_kinds": {"초안": True}, "off_levels": {"초안": [0]}}
+        assert gemini_first("초안을 써 줘", 0, "research") is None; n += 1       # 레벨 0 초안은 실측으로 끔
         assert grok_reserve_note(["grok"], False, "요약") and not grok_reserve_note(["grok"], True, "") and not grok_reserve_note(["grok"], False, "기능 칸: X(트위터) 원문") and not grok_reserve_note(["codex"], False, ""); n += 1
     finally:
         globals()["_plan_prefer"] = _lim0

@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2027-01-02 (3) — 2.63.0 · X 검색 위임·레벨 0 실측·Grok 몫 경보(team-infra 270102): ① `--plan` 이 **X 검색이면 명령 대신 맡는 자리를 먼저 알려 준다**(시장 X→`<주소>` · 그 밖 X→`<주소>` · 새 부업→`<주소>`; 이 셋이 부르면 Grok 명령). 일반 웹 검색은 codex 그대로. 걸리는 말을 고쳤다(`X에서 … 글/검색/찾…`, `X검색`·트위터·최신 반응/소식) — 「X축」·「x값」·「X에서 Y를 빼면」·`NEXT`는 안 걸리는 시험. ② **레벨 0 실측**(같은 20과제, codex 1번 칸 vs Gemini 3번 칸): 합격 codex 80% · Gemini 75%, 걸린 시간 9.2초 대 14.1초; 종류별 정리 60/60 · 번역 60/60 · 분류 100/100 · **초안 100/80(격차 20%p>10%p) → 레벨 0 초안만 끔**(`plan_prefer.off_levels`). ③ **Grok 주간 몫**: `limits.json grok_share`(trenddesk 50% · raw-x 25% · sidebiz-scout 25%) · `scripts/grok_share_alert.py` 가 6시간 페이지 빌드마다 돌아 **자기 몫의 80%를 넘긴 직원에게만** 편지(창마다 한 번, 대장 $ 비율 안분)
+
 ## 2027-01-02 (2) — 2.62.1 · 2.62.0 의 `--plan` Gemini 우선이 실제로는 안 켜졌다 — `plan_prefer` 를 `guards` 하위 키에서 찾았다(최상위). 고치고, 사다리표를 읽을 수 있으면 Gemini 를 권하는지 단언하게 시험을 강화했다(전엔 codex·Gemini 어느 쪽이나 통과하는 약한 단언)
 
 ## 2027-01-02 — 2.62.0 · Gemini·Grok 활용 조정(team-infra·사용자 지시 270102): ① **Gemini 샌드박스 오류의 까닭**: 직원 샌드박스 안 호출이 agy 자체 샌드박스와 겹쳐 「Operation not permitted」로 0초에 죽음(12/29 boardgame·1/1 lodging-affiliate) → 샌드박스 안 agy 는 대행 창구로 보내고(`spool.wanted`), 그렇게 죽으면 창구로 되돌린다. ② **`--plan` 이 Gemini 를 먼저 권한다**(`config/limits.json` `plan_prefer`, 정리·번역·분류·초안 종류, 그 레벨 사다리에 Gemini 칸이 있을 때만, 비판·변호 자리 제외). 켜기 전 실측 `scripts/gemini_eval.py` 20과제(종류 4×5, 기계 채점, 레벨 -1 codex 1번 칸 vs Gemini 2번 칸): **합격률 codex 80% · Gemini 80%, 종류별 격차 0%p(기준 10%p), 걸린 시간 5.7초 대 13.0초(Gemini 2.3배 느림)** → 4종 모두 켬. 그림·화면 읽기는 fanout 이 이미지를 못 넘겨 못 쟀다. ③ 직접 grok 을 고르면(X·웹 검색이 아닐 때) 「검색용으로 아낀다」 한 줄(막지 않음)
