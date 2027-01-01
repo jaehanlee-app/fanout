@@ -40,6 +40,8 @@ _RE = {
     "model": re.compile(r"^[A-Za-z0-9._-]{1,60}$"),
     "effort": re.compile(r"^(low|medium|high|xhigh|max|none)$"),
     "tier": re.compile(r"^B[0-7]$"),
+    "seat_mode": re.compile(r"^(deep|light|same)$"),
+    "plan_ticket": re.compile(r"^[0-9a-f]{8}$"),          # 통과표 해시 모양만 본다 — 진짜인지는 창구의 fanout.py 가 확인
     "level": re.compile(r"^[+-]?[0-5]$"),
     "stage": re.compile(r"^(research|write|critic|defense)$"),
     "write_mode": re.compile(r"^(readonly|isolated)$"),
@@ -51,21 +53,20 @@ _INT = {"rank": (1, 5), "deadline": (30, 3600), "seats": (1, 8), "max_chars": (1
         "slot_wait": (1, 7200), "timeout": (30, 3600), "retries": (0, 3), "rate_retry": (0, 5), "max_turns": (1, 200)}
 _BOOL = ("web", "smoke", "confirm_long", "no_retry", "no_verify", "retry_timeouts", "verbose", "allow_unlisted_model", "x_search")
 _TEXT = {"no_ladder": 200, "no_checkpoint": 200}
-_FLAG = {"vendor": "--vendor", "model": "--model", "effort": "--effort", "tier": "--tier", "level": "--level", "stage": "--stage",
+_FLAG = {"vendor": "--vendor", "model": "--model", "effort": "--effort", "tier": "--tier", "seat_mode": "--seat-mode", "plan_ticket": "--plan-ticket", "level": "--level", "stage": "--stage",
          "write_mode": "--write-mode", "caller": "--caller", "expect_file": "--expect-file", "prefer": "--prefer", "seats": "--seats", "max_chars": "--max-chars", "rank": "--rank", "deadline": "--deadline",
          "no_ladder": "--no-ladder", "no_checkpoint": "--no-checkpoint", "web": "--web", "smoke": "--smoke", "confirm_long": "--confirm-long",
-         "slot_wait": "--slot-wait", "timeout": "--timeout", "retries": "--retries", "rate_retry": "--rate-retry", "max_turns": "--max-turns",
-         "no_retry": "--no-retry", "no_verify": "--no-verify", "retry_timeouts": "--retry-timeouts", "verbose": "--verbose",
+         "slot_wait": "--slot-wait", "timeout": "--timeout", "retries": "--retries", "rate_retry": "--rate-retry", "max_turns": "--max-turns", "no_retry": "--no-retry", "no_verify": "--no-verify", "retry_timeouts": "--retry-timeouts", "verbose": "--verbose",
          "allow_unlisted_model": "--allow-unlisted-model", "x_search": "--x"}
 
 # 261231 — 창구가 **일부러** 받지 않는 옵션과 까닭(조용히 버리지 않고 오류로 알린다). fanout 의 모든 옵션은 _FLAG·_INT·_BOOL·아래 둘 중 하나에 있어야 한다(시험이 대조).
 BLOCKED = {"allow_net": "인터넷을 여는 옵션 — 보안 검토 대상", "browser": "브라우저 도구를 여는 옵션", "mcp": "외부 도구(MCP)를 여는 옵션", "mcp_env": "도구에 환경변수를 넘기는 옵션",
            "allow_bash": "셸 실행을 여는 옵션", "allow_mcp": "외부 도구 허용", "project_dir": "볼트 폴더를 쓰기 경계로 여는 옵션", "sandbox_outer": "바깥 샌드박스 의존 표시",
            "pass_env": "비밀 환경변수를 하위 호출에 넘기는 옵션", "no_web_guard": "웹 호출 가드를 푸는 옵션", "grok_subagents": "grok 하위 에이전트 허용",
-           "plan": "계획 조회는 창구가 아니라 직접 부른다", "plan_file": "계획 조회 전용", "plan_fixed": "계획 조회 전용", "plan_ticket": "통과표는 부른 쪽 기기에서 확인한다",
-           "seat_mode": "자리 배정 방식 — 부른 쪽이 정하지 않는다", "expect_commit": "볼트 쓰기 검증용", "ack_fix": "사람이 사례를 읽고 확인해야 하는 옵션", "retry_rejected": "거부 재시도는 부른 쪽에서",
+           "plan": "계획 조회는 창구가 아니라 직접 부른다", "plan_fixed": "계획 조회 전용",
+           "expect_commit": "볼트 쓰기 검증용", "ack_fix": "사람이 사례를 읽고 확인해야 하는 옵션", "retry_rejected": "거부 재시도는 부른 쪽에서",
            "quota": "한도 조회는 창구 밖에서", "self_test": "시험은 직접", "version": "버전은 직접"}
-CLIENT_LOCAL = ("out", "prompt", "prompt_file", "via_spool", "help")      # 부르는 쪽에서 처리(산출 복사·프롬프트 실어 보내기)
+CLIENT_LOCAL = ("out", "prompt", "prompt_file", "via_spool", "help", "plan_file")      # 부르는 쪽에서 처리(산출 복사·프롬프트 실어 보내기·통과표 파일→해시)
 
 
 def validate(req: dict):
@@ -301,12 +302,22 @@ def request_from_args(args, prompt: str, given=None) -> dict:
     a = {}
     if getattr(args, "expect_file", None):
         a["expect_file"] = [str(x) for x in args.expect_file]
-    for k in ("vendor", "model", "effort", "tier", "stage", "write_mode", "caller", "no_ladder", "no_checkpoint", "prefer"):
+    for k in ("vendor", "model", "effort", "tier", "stage", "write_mode", "caller", "no_ladder", "no_checkpoint", "prefer", "seat_mode"):
         v = getattr(args, k, None)
         if v not in (None, ""):
             a[k] = str(v)
     if getattr(args, "level", None) is not None:
         a["level"] = str(args.level)
+    # 270101 — 통과표: 부르는 쪽이 --plan-file 을 읽어 **해시만** 꺼내 plan_ticket 으로 보낸다(파일 경로는 보내지 않는다). --plan-ticket 직접 준 것도 같다.
+    _h = (getattr(args, "plan_ticket", None) or "").strip()
+    _pf = getattr(args, "plan_file", None)
+    if not _h and _pf:
+        try:
+            _h = pathlib.Path(_pf).expanduser().read_text(encoding="utf-8").strip().split()[0]
+        except Exception as _e:
+            raise ValueError(f"--plan-file 을 읽지 못했다({type(_e).__name__}) — 파일에 통과표 해시 한 줄이 있어야 한다")
+    if _h:
+        a["plan_ticket"] = _h[:8]
     if not a.get("caller"):      # 직접 호출과 같게: --caller → BRAIN_CALLER → (샌드박스 안에선 추론이 무의미하니) FANOUT_CALLER
         a["caller"] = (os.environ.get("BRAIN_CALLER") or os.environ.get("FANOUT_CALLER") or "").strip()[:59]
         if not a["caller"]:
@@ -453,6 +464,25 @@ def _self_test() -> int:
             _missing = sorted(_dests - _known)
             assert not _missing, f"창구가 모르는 fanout 옵션(받을지 막을지 정하고 까닭을 적어라): {_missing}"; n += 1
             assert all(BLOCKED[k] for k in BLOCKED); n += 1
+            # 270101 — 데스크 명령 모양(--seat-mode · --plan-file) 통과
+            _tf = td / "ticket.txt"; _tf.write_text("abcdef12\n", encoding="utf-8")
+            _ns2 = types.SimpleNamespace(**{**a.__dict__, "seat_mode": "light", "plan_file": str(_tf), "plan_ticket": None})
+            _r2 = request_from_args(_ns2, "q", given={"seat_mode", "plan_file"})
+            assert _r2["args"]["seat_mode"] == "light" and _r2["args"]["plan_ticket"] == "abcdef12" and "plan_file" not in _r2["args"] and validate(_r2) is None; n += 1
+            _av2 = build_argv(_r2, pathlib.Path("/p"), pathlib.Path("/o"))
+            assert _av2[_av2.index("--seat-mode") + 1] == "light" and _av2[_av2.index("--plan-ticket") + 1] == "abcdef12" and "--plan-file" not in _av2; n += 1
+            assert validate({**_r2, "args": {**_r2["args"], "seat_mode": "evil"}}) and validate({**_r2, "args": {**_r2["args"], "plan_ticket": "../../x"}}); n += 1
+            _ns2.plan_file = str(td / "nope.txt")
+            try:
+                request_from_args(_ns2, "q", given={"plan_file"}); assert False
+            except ValueError as _e2:
+                assert "plan-file" in str(_e2); n += 1
+            # 데스크 실행 프로그램들이 실제로 fanout 에 넘기는 옵션(270101 조사) — 창구가 받거나, 일부러 막고 까닭이 있어야 한다
+            _desk = ["out","vendor","no_retry","write_mode","caller","tier","seats","effort","model","prefer","plan_file","seat_mode","prompt_file","no_verify","deadline",
+                     "web","timeout","rate_retry","rank","level","max_chars","stage","smoke","no_ladder","retries"]
+            _nok = [x for x in _desk if x not in _FLAG and x not in CLIENT_LOCAL and x not in BLOCKED]
+            assert not _nok, f"데스크가 쓰는 옵션을 창구가 모른다: {_nok}"; n += 1
+            assert not [x for x in _desk if x in BLOCKED], "데스크가 쓰는 옵션이 막혀 있다"; n += 1
             # 받지 않는 옵션은 오류로 알리고, 받는 옵션(slot_wait)은 요청에 실어 명령까지 간다
             _ns = types.SimpleNamespace(**{**a.__dict__, "slot_wait": 3600, "timeout": 90, "retries": 0, "pass_env": ["X"]})
             try:
