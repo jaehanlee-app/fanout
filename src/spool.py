@@ -7,7 +7,7 @@
   결과 읽어 화면·--out 에 복사        ◀──res/<id>.json──   out/<id>/ 에 산출
 
 안전: 데몬은 `fanout.py` 말고는 아무것도 실행하지 않고(셸 없음), 요청은 **구조화 필드**(자유 인자 아님)이며 모두 검증한다.
-쓰기 모드는 readonly·isolated 만, 출력은 spool 폴더 안에서만, 동시 2개. 프롬프트는 요청에 **글로 실어** 보내(경로를 믿지 않는다).
+쓰기 모드는 readonly·isolated 만, 출력은 spool 폴더 안에서만, 동시 수는 limits.json(run_limits.spool.max_concurrent, 한 caller 는 3까지). 프롬프트는 요청에 **글로 실어** 보내(경로를 믿지 않는다).
 쓰는 법: python3 src/spool.py --daemon | --status | --self-test"""
 from __future__ import annotations
 
@@ -16,8 +16,18 @@ import json, os, pathlib, re, secrets, shutil, subprocess, sys, threading, time
 HERE = pathlib.Path(__file__).resolve().parent
 FANOUT = pathlib.Path(os.environ.get("FANOUT_PATH") or HERE / "fanout.py")
 MAX_PROMPT = 400_000
-CONCURRENCY = 2
+CONCURRENCY = 2                     # 기본(설정을 못 읽을 때). 실제 값은 config/limits.json 의 spool.max_concurrent (261231: 8)
+PER_CALLER = 3                      # 한 직원(caller)이 한꺼번에 차지할 수 있는 자리 수
 STALE_SEC = 30                      # 이 안에 하트비트가 있으면 데몬이 산 것으로 본다
+
+
+def limits() -> tuple[int, int]:
+    """(동시 수, caller 당 수) — config/limits.json 의 run_limits.spool 절. 매 순회 다시 읽어 **재시작 없이** 바꿀 수 있다."""
+    try:
+        c = json.loads((HERE.parent / "config" / "limits.json").read_text(encoding="utf-8")).get("run_limits", {}).get("spool") or {}
+        return max(1, int(c.get("max_concurrent", CONCURRENCY))), max(1, int(c.get("per_caller", PER_CALLER)))
+    except Exception:
+        return CONCURRENCY, PER_CALLER
 
 
 def spool_dir() -> pathlib.Path:
@@ -127,11 +137,16 @@ def run_one(base: pathlib.Path, rid: str, req_path: pathlib.Path) -> None:
     out = d["out"] / rid
     argv = build_argv(req, pf, out)
     timeout = int(req["args"].get("deadline") or 1200) + 300
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(HERE.parent), stdin=subprocess.DEVNULL,
+                            env={**os.environ, "FANOUT_IN_SPOOL": "1"})
+    (wd / "pid").write_text(str(proc.pid), encoding="utf-8")          # 261231 — 창구가 다시 켜질 때 도는 호출인지 가린다
     try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, cwd=str(HERE.parent), stdin=subprocess.DEVNULL, env={**os.environ, "FANOUT_IN_SPOOL": "1"})
-        code, so, se = r.returncode, r.stdout, r.stderr
+        so, se = proc.communicate(timeout=timeout)
+        code = proc.returncode
     except subprocess.TimeoutExpired as e:
-        code, so, se = 124, (e.stdout or b"").decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or ""), "대행 창구 시간 초과"
+        proc.kill()
+        so, se = proc.communicate()
+        code, so, se = 124, so or "", "대행 창구 시간 초과"
     (wd / "stdout.txt").write_text(so or "", encoding="utf-8")
     (wd / "stderr.txt").write_text(se or "", encoding="utf-8")
     _write_res(d["res"], rid, {"id": rid, "exit_code": code, "out": str(out), "stdout": (so or "")[-6000:], "stderr": (se or "")[-3000:],
@@ -142,38 +157,91 @@ def run_one(base: pathlib.Path, rid: str, req_path: pathlib.Path) -> None:
         pass
 
 
+def _pid_alive(pid_file: pathlib.Path) -> bool:
+    try:
+        os.kill(int(pid_file.read_text().strip()), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def recover(d: dict) -> tuple:
+    """261231 — 창구를 다시 켤 때 **집어 간 채 끝나지 못한 요청**을 잃지 않는다. 결과(res)가 이미 있으면 치우고,
+    하위 호출(pid)이 아직 살아 있으면 그대로 두며(새 창구는 그 자리를 세어 새 요청만 받는다), 죽었으면 req 로 되돌려 다시 돌린다.
+    (되돌림 반환, 살아 있는 요청 id 집합)"""
+    back, alive = 0, set()
+    for c in sorted(d["work"].glob("*.req.json")):
+        rid = c.name[: -len(".req.json")]
+        if (d["res"] / f"{rid}.json").exists():
+            c.unlink(missing_ok=True)
+            continue
+        if _pid_alive(d["work"] / rid / "pid"):
+            alive.add(rid)
+            continue
+        try:
+            c.rename(d["req"] / f"{rid}.json")
+            back += 1
+        except OSError:
+            pass
+    return back, alive
+
+
 def daemon_loop(base: pathlib.Path | None = None, once: bool = False, poll: float = 1.0) -> None:
     base = base or spool_dir()
     d = _dirs(base)
-    sem = threading.Semaphore(CONCURRENCY)
     last_clean = [0.0]
-    running = set()
+    running = {}                       # rid -> caller
     lock = threading.Lock()
+    back, adopted = recover(d)
+    for rid in adopted:                # 옛 창구가 띄운 채 아직 도는 호출 — 끝나면 res 가 안 써지므로 여기서 기다렸다 결과를 모아 쓴다
+        running[rid] = "(이어받음)"
+    if back or adopted:
+        print(f"창구 재시작: 되돌린 요청 {back}건 · 이어받은 도는 요청 {len(adopted)}건", flush=True)
+
+    def adopt_watch(rid):
+        wd = d["work"] / rid
+        while _pid_alive(wd / "pid"):
+            time.sleep(2)
+        # 옛 창구가 죽어 stdout 을 잃었다 — 산출 폴더가 있으면 그것을 알리고, 없으면 실패로 돌려준다(요청자가 다시 걸게)
+        out = d["out"] / rid
+        _write_res(d["res"], rid, {"id": rid, "exit_code": 0 if out.exists() and any(out.iterdir()) else 125, "out": str(out), "stdout": "",
+                                   "stderr": "창구가 다시 켜지는 사이 끝난 호출 — 화면 출력은 잃었다. 산출 폴더를 확인하라", "seconds": None, "caller": None})
+        (d["work"] / f"{rid}.req.json").unlink(missing_ok=True)
+        with lock:
+            running.pop(rid, None)
+    for rid in adopted:
+        threading.Thread(target=adopt_watch, args=(rid,), daemon=True).start()
 
     def work(rid, claimed):
         try:
             run_one(base, rid, claimed)
         finally:
             with lock:
-                running.discard(rid)
-            sem.release()
+                running.pop(rid, None)
     while True:
-        (base / "alive").write_text(json.dumps({"pid": os.getpid(), "ts": time.time()}), encoding="utf-8")
+        (base / "alive").write_text(json.dumps({"pid": os.getpid(), "ts": time.time(), "running": len(running)}), encoding="utf-8")
+        cap, per = limits()
         for p in sorted(d["req"].glob("*.json")):
             rid = p.stem
             with lock:
                 if rid in running:
                     continue
-            if not sem.acquire(blocking=False):
-                break
+                if len(running) >= cap:
+                    break
+            try:
+                caller = str((json.loads(p.read_text(encoding="utf-8")).get("args") or {}).get("caller") or "?")
+            except Exception:
+                caller = "?"                          # 못 읽는 요청은 집어서 run_one 이 거부문을 쓰게 한다
+            with lock:
+                if sum(1 for c in running.values() if c == caller) >= per:
+                    continue                          # 한 직원이 자리를 다 차지하지 않게 — 다음 직원 요청부터 본다
             claimed = d["work"] / f"{rid}.req.json"
             try:
                 p.rename(claimed)                     # 원자적으로 집는다
             except OSError:
-                sem.release()
                 continue
             with lock:
-                running.add(rid)
+                running[rid] = caller
             threading.Thread(target=work, args=(rid, claimed), daemon=True).start()
         if once and not running:
             return
@@ -347,6 +415,29 @@ def _self_test() -> int:
             assert res["exit_code"] == 0 and "STUB-OK" in res["stdout"] and (pathlib.Path(res["out"]) / "agy.txt").read_text() == "안녕!"; n += 1
             assert json.loads((d["res"] / "t-bad1.json").read_text(encoding="utf-8"))["exit_code"] == 2; n += 1
             assert daemon_alive(td / "sp"); n += 1
+            # 261231 — 동시 수·caller 당 상한: 6건을 한꺼번에 넣고(같은 caller 5 + 다른 1), 동시에 도는 최대를 잰다
+            assert limits() == (8, 3); n += 1                                    # limits.json 의 spool 절
+            slow = td / "slow.py"
+            slow.write_text("import sys,pathlib,time\na=sys.argv[1:]\no=pathlib.Path(a[a.index('--out')+1]); o.mkdir(parents=True,exist_ok=True)\n"
+                            "p=pathlib.Path('" + str(td) + "/peak'); p.mkdir(exist_ok=True)\nme=p/str(__import__('os').getpid()); me.write_text('1')\n"
+                            "time.sleep(1.0)\nn=len(list(p.iterdir()))\n(o/'n.txt').write_text(str(n))\nme.unlink()\n", encoding="utf-8")
+            FANOUT = slow
+            d3 = _dirs(td / "sp3")
+            for i in range(5):
+                (d3["req"] / f"t-cap{i}1.json").write_text(json.dumps({"id": f"t-cap{i}1", "prompt": "x", "args": {"vendor": "codex", "caller": "proj:a"}}), encoding="utf-8")
+            (d3["req"] / "t-capb01.json").write_text(json.dumps({"id": "t-capb01", "prompt": "x", "args": {"vendor": "codex", "caller": "proj:b"}}), encoding="utf-8")
+            daemon_loop(td / "sp3", once=True, poll=0.05)
+            peaks = [int((pathlib.Path(json.loads((d3["res"] / f"{r}.json").read_text())["out"]) / "n.txt").read_text()) for r in
+                     [f"t-cap{i}1" for i in range(5)] + ["t-capb01"]]
+            assert max(peaks) <= 4 and len(peaks) == 6, peaks; n += 1            # proj:a 는 3개까지 + proj:b 1개 = 동시 4 이하, 6건 모두 끝난다
+            # 다시 켤 때: 집어 간 채 죽은 요청은 req 로 되돌리고, 결과가 있는 것은 치운다
+            d4 = _dirs(td / "sp4")
+            (d4["work"] / "t-orph1.req.json").write_text("{}", encoding="utf-8")
+            (d4["work"] / "t-done1.req.json").write_text("{}", encoding="utf-8")
+            (d4["res"] / "t-done1.json").write_text("{}", encoding="utf-8")
+            back, alive = recover(d4)
+            assert back == 1 and (d4["req"] / "t-orph1.json").exists() and not (d4["work"] / "t-done1.req.json").exists() and not alive; n += 1
+            FANOUT = stub
             # 클라이언트: 데몬 스레드를 띄워 한 번 주고받기
             th = threading.Thread(target=daemon_loop, kwargs={"base": td / "sp", "once": False, "poll": 0.1}, daemon=True)
             th.start()

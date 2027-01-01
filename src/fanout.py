@@ -1737,6 +1737,7 @@ def _call_with_retry_inner(vendor, prompt, opts, budget, limits, verify, retries
     deadline = opts.get("deadline_sec")
     t_start = time.time()
     attempts = []
+    _slot_acc = [0.0, False]       # 자리 대기 누적 초 · 상한 넘겨 통과했나
     for _ in range(retries + 1):
         if deadline and attempts and time.time() - t_start >= deadline:
             # 🔴 260903 — **여기에 문자열을 넣어 아래 `last[...]` 가 터졌다.**
@@ -1774,8 +1775,24 @@ def _call_with_retry_inner(vendor, prompt, opts, budget, limits, verify, retries
         _left_txt = f"{int(deadline - (time.time() - t_start))}초" if deadline else "상한 없음"
         print(f"  ▶ {vendor} 시도 {len(attempts) + 1}/{retries + 1} · 한 시도 상한 {_to}초 · 벽시계 남은 {_left_txt}",
               file=sys.stderr, flush=True)
-        with _slots.hold(vendor, (limits.get("max_concurrent") or {}).get(vendor), log=lambda m: print(m, file=sys.stderr, flush=True)):
-            got = call_once(vendor, prompt, opts, _to)
+        # 261231 — 자리 대기: 기다림 상한은 호출이 정한다(--slot-wait · FANOUT_SLOT_WAIT · limits.json slot_wait_sec · 기본 900초).
+        #   기다린 시간은 --deadline 에서 **깎인다**(t_start 가 대기 전부터 흐른다) — 대기 뒤 남은 시간으로 한 시도 상한을 다시 자르고,
+        #   대기 중에 마감이 지났으면 부르지 않고 마감초과로 돌려준다. 오래 기다린 호출이 일할 시간을 잃는 것이 사실이라 그대로 적어 둔다.
+        _sw = opts.get("slot_wait_sec") or float(os.environ.get("FANOUT_SLOT_WAIT") or 0) or limits.get("slot_wait_sec") or 900
+        with _slots.hold(vendor, (limits.get("max_concurrent") or {}).get(vendor), wait_max=_sw,
+                         log=lambda m: print(m, file=sys.stderr, flush=True)) as _slot:
+            _slot_acc[0] += _slot.waited
+            _slot_acc[1] = _slot_acc[1] or _slot.passed
+            if deadline and deadline - (time.time() - t_start) <= 0:
+                got = {"vendor": vendor, "text": "", "error": f"벽시계 상한 {deadline}초 도달 — 동시 호출 자리를 기다리다 마감이 지났다(대기 {int(_slot_acc[0])}초)",
+                       "cost_usd": None, "usage": {}, "elapsed": time.time() - t_start, "verdict": "마감초과"}
+            else:
+                if deadline:
+                    _to = max(min(_to, int(deadline - (time.time() - t_start))), 1)
+                got = call_once(vendor, prompt, opts, _to)
+        if _slot_acc[0] >= 1 or _slot_acc[1]:
+            got["slot_wait_sec"] = round(_slot_acc[0], 1)
+            got["slot_passed"] = True if _slot_acc[1] else None
         if got.get("error"):
             print(f"  ✖ {vendor} 시도 {len(attempts) + 1}/{retries + 1} 실패 · 경과 {int(got.get('elapsed') or 0)}초 · "
                   f"{str(got['error'])[:100]}", file=sys.stderr, flush=True)
@@ -2138,6 +2155,8 @@ def annotate_cost(results, pricing):
             "requested_model": r.get("requested_model"),     # 261009 — 보고와 요청이 다를 때 가르려고
             "containment": r.get("agy_containment"),
             "rate_wait_sec": r.get("rate_wait_sec"), "rate_retries": r.get("rate_retries"),   # 🆕 261018
+            "slot_wait_sec": r.get("slot_wait_sec"), "slot_passed": r.get("slot_passed"),     # 🆕 261231 — 동시 호출 자리를 기다린 초 · 상한 넘겨 통과
+
             "parallel": r.get("parallel"),
             "allow_mcp": r.get("allow_mcp"),
             "seat": r.get("seat"), "tier": r.get("tier"),                       # 🆕 261012 자리 지정
@@ -2828,8 +2847,10 @@ def _self_test_body() -> None:
     # (나) 🔴 **별개형(agy·claude·grok)**: 빼면 안 된다.
     # 260829 에 벤더 무관하게 빼도록 고쳤다가 **agy 금액이 전부 사라졌다**
     # (원자료: in=74,935 · read=138,187 — read 가 input 보다 크다).
+    # 261231 — 실제 단가표의 한시 프로모(gemini flash, 12/31 만료)를 쓰면 날짜가 지나 시험이 저절로 깨진다 → 고정 단가로 시험한다.
+    _pr_sep = {"vendors": {"agy": {"models": {"m-fixed": {"input_per_mtok": 0.75, "output_per_mtok": 3.75}}}}}
     _sep = estimate_cost("agy", {"input_tokens": 74_935, "output_tokens": 5_000,
-                                 "cache_read_tokens": 138_187}, _pr, "gemini-3.7-flash")
+                                 "cache_read_tokens": 138_187}, _pr_sep, "m-fixed")
     assert _sep, "별개형 벤더에서 캐시를 빼고 있다 — 금액이 통째로 사라진다"
     assert CACHE_IN_INPUT["codex"] and not any(
         CACHE_IN_INPUT[v] for v in ("claude", "agy", "grok")), \
@@ -3234,6 +3255,21 @@ def _self_test_body() -> None:
                 assert all(_secret not in file.read_text() for file in pathlib.Path(out).iterdir())
             assert _secret not in screen.getvalue()
 
+        # 261231 — 자리 대기: ⓐ 기다린 초·상한 초과 통과가 결과에 남고 ⓑ 기다린 시간이 --deadline 에서 깎여 마감이 지났으면 부르지 않는다
+        import contextlib as _cl, types as _ty
+        @_cl.contextmanager
+        def _fake_hold(vendor, n=None, wait_max=900.0, base=None, poll=0.5, log=None):
+            _fake_hold.wait_max = wait_max
+            time.sleep(0.12)
+            yield _ty.SimpleNamespace(waited=0.12 * 10, passed=True)          # 기다린 초는 표시만 크게(시험용)
+        _called = []
+        globals()["call_once"] = lambda v, p_, o, t: (_called.append(t), {"vendor": v, "text": "ok", "error": None, "cost_usd": None, "usage": {}, "elapsed": 0.0})[1]
+        with mock.patch.object(_slots, "hold", _fake_hold):
+            _rs = call_with_retry("claude", "p", {"slot_wait_sec": 3600}, _FakeBudget(), _lim, False, 0)
+            assert _fake_hold.wait_max == 3600 and _rs.get("slot_passed") is True and _rs.get("slot_wait_sec") >= 1, _rs        # 호출이 정한 상한이 전달되고 통과가 기록된다
+            _called.clear()
+            _rs2 = call_with_retry("claude", "p", {"deadline_sec": 0.05, "slot_wait_sec": 5}, _FakeBudget(), _lim, False, 0)
+            assert not _called and _rs2["verdict"] == "마감초과", (_called, _rs2)          # 대기로 마감이 지나면 부르지 않는다
         # ① 마감 초과가 **예외 없이 dict** 로 돌아오는가 (예전엔 TypeError 로 죽었다)
         def _slow_fail(v, p_, o, t):
             time.sleep(0.02)     # 마감에 실제로 닿게 한다 — 이 갈래는 닿아야만 지난다
@@ -3891,6 +3927,9 @@ def main() -> int:
                    help="한 벤더 호출 전체(재시도 포함)의 벽시계 상한. ⚠️ --timeout 은 "
                         "**한 번 시도**의 상한이라 재시도가 곱해진다(900x3=45분). "
                         "이 값을 주면 상한 도달 시 재시도를 멈춘다")
+    p.add_argument("--slot-wait", type=int, metavar="SEC", default=None,
+                   help="동시 호출 자리(기기 상한)를 기다리는 최대 초. 넘기면 자리 없이 통과하고 대장 slot_passed 에 남는다. 기본 900 "
+                        "(limits.json slot_wait_sec · 환경변수 FANOUT_SLOT_WAIT). 기다린 시간은 --deadline 에서 깎인다. 데스크 정기 호는 3600 권장")
     p.add_argument("--level", metavar="LV", default=None,
                    help="이 자리의 **사다리 레벨**(+4~−5, 예: -2). 대장에 남는 **라벨**이다(모델·노력을 고르지 않는다 — 고르려면 --model/--effort 또는 --tier) — 같은 모델·노력 칸이 여러 레벨에 "
                         "겹쳐 있어 기록만으로는 어느 레벨 호출인지 못 가르기 때문이다(261006)")
@@ -4177,7 +4216,7 @@ def main() -> int:
     # 보이지만 서로의 반대가 아니다 — 그 비대칭 때문에 한쪽만 뒤집는 실수가 났다.
     opts = {"model": args.model, "effort": args.effort, "max_chars": args.max_chars,
             "no_tools": True, "cwd": None, "allow_tools": False, "sandbox": False,
-            "proc_cwd": None, "web": False, "max_turns": None, "deadline_sec": None,
+            "proc_cwd": None, "web": False, "max_turns": None, "deadline_sec": None, "slot_wait_sec": None,
         "mcp": None, "mcp_config_path": None}
 
     tmp = None
@@ -4231,6 +4270,8 @@ def main() -> int:
 
     if getattr(args, "deadline", None):
         opts["deadline_sec"] = args.deadline
+    if getattr(args, "slot_wait", None):
+        opts["slot_wait_sec"] = args.slot_wait
     if getattr(args, "retry_timeouts", False):
         opts["retry_timeouts"] = True
     if getattr(args, "level", None) is not None or getattr(args, "rank", None) is not None:
