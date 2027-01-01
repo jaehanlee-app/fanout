@@ -13,6 +13,10 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2027-01-01 (4) — 2.60.0 · 창구로 불러도 `--slot-wait` 등 옵션이 사라지지 않는다(team-infra 실측: 동시 3~4건 중 1건이 「벽시계 상한 90초 도달 — 대기 153초」로 실패): 창구가 `slot_wait`·`timeout`·`retries`·`rate_retry`·`max_turns`·`no_retry`·`no_verify`·`retry_timeouts`·`verbose`·`allow_unlisted_model`·`x_search` 를 요청에 싣고(정수 범위 검사) 실행 명령에 넘긴다. 부르는 쪽 응답 대기·자식 상한도 slot_wait 만큼 늘린다. **`--slot-wait` 를 직접 준 호출은 마감을 자리를 잡은 뒤부터 잰다**(안 준 호출은 대기도 마감에 든다). 일부러 막는 옵션은 `BLOCKED`(까닭 표)에 두고 **조용히 버리지 않고 까닭과 함께 오류로 알린다**. 사용자가 안 준 기본값은 요청에 싣지 않는다. 시험: fanout 옵션 ↔ 창구 목록 대조(새 옵션이 생기면 받을지 막을지 정하기 전엔 시험이 실패한다) · spool 30 · fanout 464. 같은 판에 2.59.2(재기동 때 도는 호출 이어받기: 자식을 새 세션·출력 파일로) 포함. `scripts/call_stages.py` 추가(호출 한 건 단계별 시간)
+
+## 2027-01-01 (3) — 2.59.2 · 창구가 다시 켜져도 도는 호출을 잃지 않는다(team-infra 실측: 재기동 때 도는 8건이 끊겨 처음부터 돌았다 — launchd 가 자식까지 끈 것): 자식 fanout 을 **새 세션**(start_new_session)으로 띄우고 출력은 **파일**(work/<id>/stdout·stderr)로 받는다 → 창구가 죽어도 자식이 같이 죽지 않고 파이프가 끊겨 죽지도 않는다. 새 창구는 pid 가 산 요청을 이어받아 끝나면 파일에서 결과(화면 출력 포함)를 모아 쓴다. 시험 1개 추가(spool 23)
+
 ## 2027-01-01 (2) — 2.59.1 · 볼트 밖 사본(team-infra 안): `scripts/publish_spool_copy.py` — 창구가 도는 코드(src·scripts·config·사다리표 스냅샷)를 `~/apps/fanout/` 으로 복사·해시 기록·읽기 전용 잠금(`--restart` 로 창구 재기동, `--check` 로 원본과 같은지 점검). 사본에서 띄운 창구로 codex 호출 1건 끝까지 성공(exit 0) · 창구 launchd 본보기 `scripts/launchd/com.board-mail.fanout-spool.plist`(경로 `__HOME__` 자리표시)
 
 ## 2027-01-01 — 2.59.0 · 대행 창구 동시 수·자리 대기(team-infra 지시 2건): ① 창구 동시 2→**8**(config `run_limits.spool.max_concurrent`, 재시작 없이 조정) · 한 caller 는 **3까지** · 창구를 다시 켜도 집어 간 요청을 잃지 않는다(죽은 것은 req 로 되돌려 다시 돌리고, 도는 것은 이어받아 결과를 모은다) · 창구가 부른 fanout 도 slots.py 자리를 잡아 기기 전체 codex 는 12 이하(실측 자리 12 점유) · 짧은 호출 8건 동시 → 8/8 성공 ② 자리 대기 상한을 호출이 정한다(`--slot-wait`·`FANOUT_SLOT_WAIT`·limits `slot_wait_sec`, 기본 900) · 상한을 넘겨 통과한 호출은 경고를 찍고 대장 `slot_passed`·`slot_wait_sec` 로 남긴다 · **기다린 시간은 `--deadline` 에서 깎인다**(확인·문서화) — 대기 뒤 남은 시간으로 한 시도 상한을 다시 자르고, 대기 중 마감이 지났으면 부르지 않는다(전엔 대기 뒤에도 원래 상한으로 돌아 마감을 넘길 수 있었다) ③ 시험이 실제 단가표의 한시 프로모(12/31 만료)에 기대 날짜가 지나며 깨지던 것을 고정 단가로 고침. fanout 463 · spool 22 · slots 5

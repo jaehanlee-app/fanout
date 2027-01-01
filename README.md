@@ -38,7 +38,7 @@ tags: []
 | codex가 짧은 중간 보고로 끝났는데 판정 - | 위 안내대로 판을 확인한다. `summary.json`에서 성공·실패 기록을 본다. | 정상 결과로 사용하기 |
 | `You've hit your individual spend limit` · `402 balance exhausted` | 한도를 다 썼다. 사용자에게 알리고 충전되거나 한도가 돌아올 때까지 기다린다. | AI가 고장 났다고 바로 믿기, 다른 AI로 몰래 바꾸기 |
 | agy가 readonly-project인데 파일을 썼다 | 위 안내대로 판을 확인한다. agy의 `readonly-project`와 `--web`은 함께 쓰지 않는다. | 파일 쓰기가 막혔는지 확인하기 전에 원본 맡기기 |
-| 호출이 오래 기다린다(`⏳ … 동시 호출 상한이 다 찼다`) · 자리 없이 통과했다는 경고 | 기기 전체 codex 동시 상한(12)이 찼다. **기다린 시간은 `--deadline`에서 깎인다** — 대기로 마감이 지나면 부르지 않고 「마감초과」로 돌려준다. 대기 상한은 기본 900초, `--slot-wait 3600`(또는 환경변수 `FANOUT_SLOT_WAIT`)로 늘린다. 상한을 넘겨 통과한 호출은 대장에 `slot_passed`·`slot_wait_sec`로 남는다. |
+| 호출이 오래 기다린다(`⏳ … 동시 호출 상한이 다 찼다`) · 자리 없이 통과했다는 경고 | 기기 전체 codex 동시 상한(12)이 찼다. `--slot-wait`를 **안 준** 호출은 기다린 시간도 `--deadline`에 들어 대기로 마감이 지나면 부르지 않고 「마감초과」로 돌려준다. **`--slot-wait`를 직접 준** 호출은 마감이 자리를 잡은 뒤부터 잰다. 대기 상한은 기본 900초, `--slot-wait 3600`(또는 환경변수 `FANOUT_SLOT_WAIT`)로 늘린다. 상한을 넘겨 통과한 호출은 대장에 `slot_passed`·`slot_wait_sec`로 남는다. |
 | agy가 5분에서 끊긴다(`print timeout after 5m0s`) · --deadline보다 오래 걸렸다 | 최신 판에서 고쳐졌다. 위 안내대로 판을 확인한다. | AI를 바꾸거나 시간 제한만 늘리기 |
 | 긴 정상 결과물이 `미완주 의심` | 최신 판에서 고쳐졌다. 위 안내대로 판을 확인한다. | 모든 의심 표지를 무시하기 |
 | codex가 0초에 `Can't find codex in PATH` | 위 안내대로 판을 확인한다. 그래도 안 되면 `find /Applications/ChatGPT.app -name codex -type f`로 실행 파일을 찾아 알려 준다. | 한도를 다 썼거나 장애가 났다고 바로 믿기 |

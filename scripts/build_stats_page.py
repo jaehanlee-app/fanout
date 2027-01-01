@@ -467,7 +467,7 @@ app_preview: preview.png
 ## 지금 하는 일
 
 - 벤더 5곳의 잔량을 6시간마다 읽어 이 화면에 올린다
-- 사용자가 허용하면 새 판(fanout 2.57)을 GitHub 공개 저장소에 올린다
+- 새 판은 올라간 상태(fanout 2.58.0) — 다음 업그레이드도 같은 저장소에 올린다
 
 {spenders_md()}
 <p class="note">직접 대화(그림자) 추정 {sh_usd}({sh_period})는 fanout 비용과 따로 센다 — 합치지 않는다. 사용량이지 잔량이 아니다.</p>

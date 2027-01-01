@@ -1783,6 +1783,8 @@ def _call_with_retry_inner(vendor, prompt, opts, budget, limits, verify, retries
                          log=lambda m: print(m, file=sys.stderr, flush=True)) as _slot:
             _slot_acc[0] += _slot.waited
             _slot_acc[1] = _slot_acc[1] or _slot.passed
+            if opts.get("slot_wait_sec") and deadline:
+                t_start += _slot.waited          # 261231 — `--slot-wait` 를 **직접 준** 호출은 기다릴 각오를 한 것이다: 마감 시계는 자리를 잡은 뒤부터(기다린 시간을 마감에서 빼지 않는다). 안 준 호출은 대기도 마감에 든다.
             if deadline and deadline - (time.time() - t_start) <= 0:
                 got = {"vendor": vendor, "text": "", "error": f"벽시계 상한 {deadline}초 도달 — 동시 호출 자리를 기다리다 마감이 지났다(대기 {int(_slot_acc[0])}초)",
                        "cost_usd": None, "usage": {}, "elapsed": time.time() - t_start, "verdict": "마감초과"}
@@ -3268,8 +3270,10 @@ def _self_test_body() -> None:
             _rs = call_with_retry("claude", "p", {"slot_wait_sec": 3600}, _FakeBudget(), _lim, False, 0)
             assert _fake_hold.wait_max == 3600 and _rs.get("slot_passed") is True and _rs.get("slot_wait_sec") >= 1, _rs        # 호출이 정한 상한이 전달되고 통과가 기록된다
             _called.clear()
-            _rs2 = call_with_retry("claude", "p", {"deadline_sec": 0.05, "slot_wait_sec": 5}, _FakeBudget(), _lim, False, 0)
-            assert not _called and _rs2["verdict"] == "마감초과", (_called, _rs2)          # 대기로 마감이 지나면 부르지 않는다
+            _rs2 = call_with_retry("claude", "p", {"deadline_sec": 0.05}, _FakeBudget(), _lim, False, 0)
+            assert not _called and _rs2["verdict"] == "마감초과", (_called, _rs2)          # --slot-wait 를 안 준 호출: 대기로 마감이 지나면 부르지 않는다
+            _rs3 = call_with_retry("claude", "p", {"deadline_sec": 0.05, "slot_wait_sec": 5}, _FakeBudget(), _lim, False, 0)
+            assert _called and _rs3.get("error") is None, _rs3                               # --slot-wait 를 준 호출: 마감은 자리를 잡은 뒤부터라 기다렸다고 죽지 않는다
         # ① 마감 초과가 **예외 없이 dict** 로 돌아오는가 (예전엔 TypeError 로 죽었다)
         def _slow_fail(v, p_, o, t):
             time.sleep(0.02)     # 마감에 실제로 닿게 한다 — 이 갈래는 닿아야만 지난다
@@ -3929,7 +3933,7 @@ def main() -> int:
                         "이 값을 주면 상한 도달 시 재시도를 멈춘다")
     p.add_argument("--slot-wait", type=int, metavar="SEC", default=None,
                    help="동시 호출 자리(기기 상한)를 기다리는 최대 초. 넘기면 자리 없이 통과하고 대장 slot_passed 에 남는다. 기본 900 "
-                        "(limits.json slot_wait_sec · 환경변수 FANOUT_SLOT_WAIT). 기다린 시간은 --deadline 에서 깎인다. 데스크 정기 호는 3600 권장")
+                        "(limits.json slot_wait_sec · 환경변수 FANOUT_SLOT_WAIT). --slot-wait 를 직접 주면 --deadline 은 자리를 잡은 뒤부터 잰다(안 주면 기다린 시간도 마감에 든다). 데스크 정기 호는 3600 권장")
     p.add_argument("--level", metavar="LV", default=None,
                    help="이 자리의 **사다리 레벨**(+4~−5, 예: -2). 대장에 남는 **라벨**이다(모델·노력을 고르지 않는다 — 고르려면 --model/--effort 또는 --tier) — 같은 모델·노력 칸이 여러 레벨에 "
                         "겹쳐 있어 기록만으로는 어느 레벨 호출인지 못 가르기 때문이다(261006)")
@@ -4078,7 +4082,7 @@ def main() -> int:
     import spool as _spool
     _prompt0 = prompt
     if _spool.wanted((["codex"] if args.tier else []) + (args.vendor.split(",") if args.vendor else []), force=bool(args.via_spool)):
-        return _spool.client_run(args, prompt)
+        return _spool.client_run(args, prompt, given=given)
     _LOG_COUNTS = {"⚠️": 0, "🔒": 0, "💡": 0, "_lines": 0}
     cfg = load_config()
     try:
@@ -4530,7 +4534,7 @@ def main() -> int:
             print(_ln)
         if _g2.sandbox_failure(results) and not os.environ.get("FANOUT_IN_SPOOL") and not args.via_spool and _spool.daemon_alive():
             print("  🔁 샌드박스가 막아 죽었다 — 대행 창구로 다시 맡긴다")   # 261222 감지가 빗나가도 되돌린다
-            return _spool.client_run(args, _prompt0)
+            return _spool.client_run(args, _prompt0, given=given)
         _h403 = _g2.codex_403_hint(results)
         if _h403:
             print("  " + _h403)

@@ -47,12 +47,25 @@ _RE = {
     "prefer": re.compile(r"^[A-Za-z0-9._ |,-]{1,80}$"),
     "expect_file": re.compile(r"^[A-Za-z0-9._-]{1,80}$"),
 }
-_INT = {"rank": (1, 5), "deadline": (30, 3600), "seats": (1, 8), "max_chars": (1, 400000)}
-_BOOL = ("web", "smoke", "confirm_long")
+_INT = {"rank": (1, 5), "deadline": (30, 3600), "seats": (1, 8), "max_chars": (1, 400000),
+        "slot_wait": (1, 7200), "timeout": (30, 3600), "retries": (0, 3), "rate_retry": (0, 5), "max_turns": (1, 200)}
+_BOOL = ("web", "smoke", "confirm_long", "no_retry", "no_verify", "retry_timeouts", "verbose", "allow_unlisted_model", "x_search")
 _TEXT = {"no_ladder": 200, "no_checkpoint": 200}
 _FLAG = {"vendor": "--vendor", "model": "--model", "effort": "--effort", "tier": "--tier", "level": "--level", "stage": "--stage",
          "write_mode": "--write-mode", "caller": "--caller", "expect_file": "--expect-file", "prefer": "--prefer", "seats": "--seats", "max_chars": "--max-chars", "rank": "--rank", "deadline": "--deadline",
-         "no_ladder": "--no-ladder", "no_checkpoint": "--no-checkpoint", "web": "--web", "smoke": "--smoke", "confirm_long": "--confirm-long"}
+         "no_ladder": "--no-ladder", "no_checkpoint": "--no-checkpoint", "web": "--web", "smoke": "--smoke", "confirm_long": "--confirm-long",
+         "slot_wait": "--slot-wait", "timeout": "--timeout", "retries": "--retries", "rate_retry": "--rate-retry", "max_turns": "--max-turns",
+         "no_retry": "--no-retry", "no_verify": "--no-verify", "retry_timeouts": "--retry-timeouts", "verbose": "--verbose",
+         "allow_unlisted_model": "--allow-unlisted-model", "x_search": "--x"}
+
+# 261231 — 창구가 **일부러** 받지 않는 옵션과 까닭(조용히 버리지 않고 오류로 알린다). fanout 의 모든 옵션은 _FLAG·_INT·_BOOL·아래 둘 중 하나에 있어야 한다(시험이 대조).
+BLOCKED = {"allow_net": "인터넷을 여는 옵션 — 보안 검토 대상", "browser": "브라우저 도구를 여는 옵션", "mcp": "외부 도구(MCP)를 여는 옵션", "mcp_env": "도구에 환경변수를 넘기는 옵션",
+           "allow_bash": "셸 실행을 여는 옵션", "allow_mcp": "외부 도구 허용", "project_dir": "볼트 폴더를 쓰기 경계로 여는 옵션", "sandbox_outer": "바깥 샌드박스 의존 표시",
+           "pass_env": "비밀 환경변수를 하위 호출에 넘기는 옵션", "no_web_guard": "웹 호출 가드를 푸는 옵션", "grok_subagents": "grok 하위 에이전트 허용",
+           "plan": "계획 조회는 창구가 아니라 직접 부른다", "plan_file": "계획 조회 전용", "plan_fixed": "계획 조회 전용", "plan_ticket": "통과표는 부른 쪽 기기에서 확인한다",
+           "seat_mode": "자리 배정 방식 — 부른 쪽이 정하지 않는다", "expect_commit": "볼트 쓰기 검증용", "ack_fix": "사람이 사례를 읽고 확인해야 하는 옵션", "retry_rejected": "거부 재시도는 부른 쪽에서",
+           "quota": "한도 조회는 창구 밖에서", "self_test": "시험은 직접", "version": "버전은 직접"}
+CLIENT_LOCAL = ("out", "prompt", "prompt_file", "via_spool", "help")      # 부르는 쪽에서 처리(산출 복사·프롬프트 실어 보내기)
 
 
 def validate(req: dict):
@@ -136,19 +149,25 @@ def run_one(base: pathlib.Path, rid: str, req_path: pathlib.Path) -> None:
     pf.write_text(req["prompt"], encoding="utf-8")
     out = d["out"] / rid
     argv = build_argv(req, pf, out)
-    timeout = int(req["args"].get("deadline") or 1200) + 300
-    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(HERE.parent), stdin=subprocess.DEVNULL,
-                            env={**os.environ, "FANOUT_IN_SPOOL": "1"})
-    (wd / "pid").write_text(str(proc.pid), encoding="utf-8")          # 261231 — 창구가 다시 켜질 때 도는 호출인지 가린다
+    timeout = int(req["args"].get("deadline") or 1200) + int(req["args"].get("slot_wait") or 0) + 300
+    # 261231 — 자식 fanout 은 **새 세션(start_new_session)** 으로 띄우고 출력은 **파일**로 받는다. 창구(launchd)가 내려가도
+    # 자식이 같이 죽지 않고(프로세스 묶음이 다르다), 창구가 죽어 읽는 쪽이 사라져도 파이프가 끊겨 자식이 죽지 않는다.
+    # 새 창구는 pid 가 살아 있는 요청을 이어받고, 끝나면 이 파일에서 결과를 모아 쓴다.
+    fo, fe = open(wd / "stdout.txt", "w", encoding="utf-8"), open(wd / "stderr.txt", "w", encoding="utf-8")
+    proc = subprocess.Popen(argv, stdout=fo, stderr=fe, text=True, cwd=str(HERE.parent), stdin=subprocess.DEVNULL,
+                            env={**os.environ, "FANOUT_IN_SPOOL": "1"}, start_new_session=True)
+    (wd / "pid").write_text(str(proc.pid), encoding="utf-8")          # 창구가 다시 켜질 때 도는 호출인지 가린다
+    fo.close(); fe.close()
     try:
-        so, se = proc.communicate(timeout=timeout)
+        proc.wait(timeout=timeout)
         code = proc.returncode
-    except subprocess.TimeoutExpired as e:
+        se_extra = ""
+    except subprocess.TimeoutExpired:
         proc.kill()
-        so, se = proc.communicate()
-        code, so, se = 124, so or "", "대행 창구 시간 초과"
-    (wd / "stdout.txt").write_text(so or "", encoding="utf-8")
-    (wd / "stderr.txt").write_text(se or "", encoding="utf-8")
+        proc.wait()
+        code, se_extra = 124, "대행 창구 시간 초과"
+    so = (wd / "stdout.txt").read_text(encoding="utf-8", errors="replace")
+    se = (wd / "stderr.txt").read_text(encoding="utf-8", errors="replace") + se_extra
     _write_res(d["res"], rid, {"id": rid, "exit_code": code, "out": str(out), "stdout": (so or "")[-6000:], "stderr": (se or "")[-3000:],
                                "seconds": round(time.time() - t0, 1), "caller": req["args"].get("caller")})
     try:
@@ -202,10 +221,13 @@ def daemon_loop(base: pathlib.Path | None = None, once: bool = False, poll: floa
         wd = d["work"] / rid
         while _pid_alive(wd / "pid"):
             time.sleep(2)
-        # 옛 창구가 죽어 stdout 을 잃었다 — 산출 폴더가 있으면 그것을 알리고, 없으면 실패로 돌려준다(요청자가 다시 걸게)
         out = d["out"] / rid
-        _write_res(d["res"], rid, {"id": rid, "exit_code": 0 if out.exists() and any(out.iterdir()) else 125, "out": str(out), "stdout": "",
-                                   "stderr": "창구가 다시 켜지는 사이 끝난 호출 — 화면 출력은 잃었다. 산출 폴더를 확인하라", "seconds": None, "caller": None})
+        rd = lambda n: (wd / n).read_text(encoding="utf-8", errors="replace") if (wd / n).exists() else ""
+        so, se = rd("stdout.txt"), rd("stderr.txt")
+        ok = out.exists() and any(out.iterdir())
+        _write_res(d["res"], rid, {"id": rid, "exit_code": 0 if ok else 125, "out": str(out), "stdout": so[-6000:],
+                                   "stderr": se[-3000:] + ("" if ok else "\n창구가 다시 켜지는 사이 끝난 호출 — 산출이 없다. 다시 걸어라"),
+                                   "seconds": None, "caller": None})
         (d["work"] / f"{rid}.req.json").unlink(missing_ok=True)
         with lock:
             running.pop(rid, None)
@@ -274,7 +296,7 @@ def daemon_alive(base: pathlib.Path | None = None) -> bool:
 
 
 # ── 클라이언트(직원 쪽) ───────────────────────────────────────────────────────
-def request_from_args(args, prompt: str) -> dict:
+def request_from_args(args, prompt: str, given=None) -> dict:
     """fanout 의 파싱된 인자 → 요청. 화이트리스트 밖 인자가 있으면 ValueError(그 인자 이름)."""
     a = {}
     if getattr(args, "expect_file", None):
@@ -289,30 +311,35 @@ def request_from_args(args, prompt: str) -> dict:
         a["caller"] = (os.environ.get("BRAIN_CALLER") or os.environ.get("FANOUT_CALLER") or "").strip()[:59]
         if not a["caller"]:
             del a["caller"]
-    for k in ("rank", "deadline", "seats", "max_chars"):
+    for k in _INT:
         v = getattr(args, k, None)
-        if v:
+        if given is not None and k not in given:
+            continue                                      # 사용자가 안 준 옵션(기본값)은 싣지 않는다 — rate_retry 처럼 기본값이 0 이 아닌 것이 늘 실려 가던 것을 막는다
+        if v is not None and (v or (given is not None and k in given)):        # `--retries 0`·`--rate-retry 0` 처럼 0 도 사용자가 준 값이다
             a[k] = int(v)
-    for k in ("web", "smoke", "confirm_long"):
-        if getattr(args, k, False):
+    for k in _BOOL:
+        if getattr(args, k, False) and (given is None or k in given):
             a[k] = True
-    for bad in ("allow_net", "browser", "mcp", "allow_bash", "allow_mcp", "project_dir", "sandbox_outer", "prompt_file_extra"):
-        if getattr(args, bad, None):
-            raise ValueError(bad.replace("_", "-"))
+    # 261231 — 받지 않는 옵션은 **조용히 버리지 않고** 까닭과 함께 오류로 알린다. 사용자가 실제로 준 것(given)만, 없으면 값이 있는 것만 본다.
+    for bad, why in BLOCKED.items():
+        if (bad in given) if given is not None else getattr(args, bad, None):
+            raise ValueError(f"--{bad.replace('_', '-')} ({why})")
+    if getattr(args, "prompt_file_extra", None):
+        raise ValueError("--prompt-file-extra")
     if a.get("write_mode") in ("project", "readonly-project"):
         raise ValueError("write-mode " + a["write_mode"])
     return {"id": f"{time.strftime('%y%m%d-%H%M%S')}-{secrets.token_hex(3)}", "prompt": prompt, "args": a}
 
 
-def client_run(args, prompt: str, wait_sec: int | None = None) -> int:
+def client_run(args, prompt: str, wait_sec: int | None = None, given=None) -> int:
     base = spool_dir()
     if not daemon_alive(base):
         print("🛑 fanout 대행 창구(데몬)가 안 떠 있다 — 하트비트가 없다. team-infra 에 알려라(launchd com.board-mail.fanout-spool).", file=sys.stderr)
         return 3
     try:
-        req = request_from_args(args, prompt)
+        req = request_from_args(args, prompt, given)
     except ValueError as e:
-        print(f"🛑 대행 창구는 `{e}` 를 받지 않는다(readonly·isolated 와 기본 인자만). 이 호출은 샌드박스 밖에서 직접 불러야 한다.", file=sys.stderr)
+        print(f"🛑 대행 창구는 `{e}` 를 받지 않는다(readonly·isolated 와 허용 옵션만). 이 호출은 샌드박스 밖에서 직접 불러야 한다.", file=sys.stderr)
         return 2
     err = validate(req)
     if err:
@@ -324,7 +351,7 @@ def client_run(args, prompt: str, wait_sec: int | None = None) -> int:
     tmp.write_text(json.dumps(req, ensure_ascii=False), encoding="utf-8")
     tmp.replace(d["req"] / f"{rid}.json")
     print(f"📮 대행 창구에 맡겼다({rid}) — 샌드박스 밖 데몬이 fanout 을 대신 부른다. 기다린다…", file=sys.stderr)
-    limit = wait_sec or (int(req["args"].get("deadline") or 1200) + 360)
+    limit = wait_sec or (int(req["args"].get("deadline") or 1200) + int(req["args"].get("slot_wait") or 0) + 360)   # 자리 대기분만큼 응답을 더 기다린다
     t0 = time.time()
     resp = d["res"] / f"{rid}.json"
     while time.time() - t0 < limit:
@@ -415,6 +442,31 @@ def _self_test() -> int:
             assert res["exit_code"] == 0 and "STUB-OK" in res["stdout"] and (pathlib.Path(res["out"]) / "agy.txt").read_text() == "안녕!"; n += 1
             assert json.loads((d["res"] / "t-bad1.json").read_text(encoding="utf-8"))["exit_code"] == 2; n += 1
             assert daemon_alive(td / "sp"); n += 1
+            # 261231 — 옵션 대조: fanout 의 모든 옵션은 창구가 받거나(_FLAG) · 일부러 막았거나(BLOCKED, 까닭 있음) · 부르는 쪽 몫(CLIENT_LOCAL)이어야 한다 — 조용히 버려지는 것이 없게
+            import re as _re
+            _src = (HERE / "fanout.py").read_text(encoding="utf-8")
+            _dests = set()
+            for _m in _re.finditer(r'p\.add_argument\(("--[a-z0-9-]+")(.*?)\n?\s*(?=p\.add_argument|\Z)', _src, _re.S):
+                _dm = _re.search(r'dest="([a-z_]+)"', _m.group(2)[:400])
+                _dests.add(_dm.group(1) if _dm else _m.group(1).strip('"')[2:].replace("-", "_"))
+            _known = set(_FLAG) | set(BLOCKED) | set(CLIENT_LOCAL)
+            _missing = sorted(_dests - _known)
+            assert not _missing, f"창구가 모르는 fanout 옵션(받을지 막을지 정하고 까닭을 적어라): {_missing}"; n += 1
+            assert all(BLOCKED[k] for k in BLOCKED); n += 1
+            # 받지 않는 옵션은 오류로 알리고, 받는 옵션(slot_wait)은 요청에 실어 명령까지 간다
+            _ns = types.SimpleNamespace(**{**a.__dict__, "slot_wait": 3600, "timeout": 90, "retries": 0, "pass_env": ["X"]})
+            try:
+                request_from_args(_ns, "q", given={"pass_env", "slot_wait"}); assert False
+            except ValueError as _e:
+                assert "pass-env" in str(_e) and "비밀" in str(_e); n += 1
+            _ns.pass_env = None
+            _ns.rate_retry = 2                                                   # 기본값(안 준 옵션)은 요청에 안 실린다
+            _rq = request_from_args(_ns, "q", given={"slot_wait", "timeout", "retries"})
+            assert "rate_retry" not in _rq["args"]; n += 1
+            assert _rq["args"]["slot_wait"] == 3600 and _rq["args"]["timeout"] == 90 and _rq["args"]["retries"] == 0 and validate(_rq) is None; n += 1
+            _av = build_argv(_rq, pathlib.Path("/p"), pathlib.Path("/o"))
+            assert _av[_av.index("--slot-wait") + 1] == "3600" and _av[_av.index("--timeout") + 1] == "90" and _av[_av.index("--retries") + 1] == "0"; n += 1
+            assert validate({**_rq, "args": {**_rq["args"], "slot_wait": 99999}}) and validate({**_rq, "args": {**_rq["args"], "pass_env": "x"}}); n += 1
             # 261231 — 동시 수·caller 당 상한: 6건을 한꺼번에 넣고(같은 caller 5 + 다른 1), 동시에 도는 최대를 잰다
             assert limits() == (8, 3); n += 1                                    # limits.json 의 spool 절
             slow = td / "slow.py"
@@ -437,6 +489,18 @@ def _self_test() -> int:
             (d4["res"] / "t-done1.json").write_text("{}", encoding="utf-8")
             back, alive = recover(d4)
             assert back == 1 and (d4["req"] / "t-orph1.json").exists() and not (d4["work"] / "t-done1.req.json").exists() and not alive; n += 1
+            # 261231 — 창구가 내려가도 도는 호출은 이어받는다: 살아 있는 자식(새 세션)을 두고 새 창구를 켜면 끝난 뒤 파일에서 결과를 모은다
+            d5 = _dirs(td / "sp5")
+            wd5 = d5["work"] / "t-live1"; wd5.mkdir(parents=True)
+            o5 = d5["out"] / "t-live1"
+            kid = subprocess.Popen([sys.executable, "-c", "import time,pathlib;time.sleep(1.2);o=pathlib.Path(r'" + str(o5) + "');o.mkdir(parents=True);(o/'a.txt').write_text('x');print('KID-DONE')"],
+                                   stdout=open(wd5 / "stdout.txt", "w"), stderr=open(wd5 / "stderr.txt", "w"), start_new_session=True)
+            (wd5 / "pid").write_text(str(kid.pid), encoding="utf-8")
+            threading.Thread(target=kid.wait, daemon=True).start()        # 시험에서만: 실제로는 옛 창구가 죽어 launchd 가 거둔다(좀비 방지)
+            (d5["work"] / "t-live1.req.json").write_text("{}", encoding="utf-8")
+            daemon_loop(td / "sp5", once=True, poll=0.1)
+            r5 = json.loads((d5["res"] / "t-live1.json").read_text(encoding="utf-8"))
+            assert r5["exit_code"] == 0 and "KID-DONE" in r5["stdout"], r5; n += 1
             FANOUT = stub
             # 클라이언트: 데몬 스레드를 띄워 한 번 주고받기
             th = threading.Thread(target=daemon_loop, kwargs={"base": td / "sp", "once": False, "poll": 0.1}, daemon=True)
