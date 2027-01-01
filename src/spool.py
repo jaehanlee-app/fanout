@@ -15,7 +15,7 @@ import json, os, pathlib, re, secrets, shutil, subprocess, sys, threading, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 FANOUT = pathlib.Path(os.environ.get("FANOUT_PATH") or HERE / "fanout.py")
-MAX_PROMPT = 400_000
+MAX_PROMPT = 600_000          # 270101 거시 유로존 판단 입력 495,501자 — 한글 60만 자까지
 CONCURRENCY = 2                     # 기본(설정을 못 읽을 때). 실제 값은 config/limits.json 의 spool.max_concurrent (261231: 8)
 PER_CALLER = 3                      # 한 직원(caller)이 한꺼번에 차지할 수 있는 자리 수
 STALE_SEC = 30                      # 이 안에 하트비트가 있으면 데몬이 산 것으로 본다
@@ -415,6 +415,7 @@ def _self_test() -> int:
         r = dict(ok); r["args"] = bad["args"]
         assert validate(r), bad; n += 1
     assert validate({**ok, "id": "../x"}) and validate({**ok, "prompt": ""}) and validate({**ok, "prompt": "가" * (MAX_PROMPT + 1)}); n += 1
+    assert validate({**ok, "prompt": "가" * MAX_PROMPT}) is None; n += 1       # 60만 자는 통과
     argv = build_argv(ok, pathlib.Path("/p/prompt.md"), pathlib.Path("/o"))
     assert argv[1].endswith("fanout.py") and "--prompt-file" in argv and "--out" in argv and "--web" in argv and argv[argv.index("--deadline") + 1] == "60"; n += 1
     assert not any(a in argv for a in ("--allow-net", "--allow-bash", "--browser")); n += 1

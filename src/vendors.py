@@ -818,9 +818,28 @@ def agy_kernel_profile(writable, state_dirs=("~/.gemini/antigravity-cli",), deny
             '(regex #"^/dev/fd/") (regex #"^/dev/ttys"))\n' + tail)   # 나중 규칙이 이긴다 — 막을 자리를 맨 뒤에
 
 
-def _prompt_tail(prompt: str) -> list:
+STDIN_PROMPT_MIN = int(os.environ.get("FANOUT_STDIN_PROMPT_MIN") or 200_000)   # UTF-8 바이트. 이보다 길면 codex 는 명령줄이 아니라 표준입력으로 받는다
+
+
+def prompt_via_stdin(vendor: str, prompt: str) -> bool:
+    """🆕 270101 — macOS 는 명령줄+환경 합계가 1MiB(ARG_MAX)라 한글 약 34만 자부터 `Argument list too long` 으로 죽는다(실측:
+    33만 자 통과·49.5만 자 실패). codex 는 `codex exec -` 가 표준입력에서 프롬프트를 읽으므로 긴 프롬프트만 그쪽으로 보낸다."""
+    return vendor == "codex" and len(prompt.encode("utf-8")) > STDIN_PROMPT_MIN
+
+
+def check_prompt_fits_argv(vendor: str, prompt: str) -> None:
+    """표준입력을 못 쓰는 벤더에 명령줄 한계를 넘는 프롬프트가 가면 E2BIG 대신 까닭이 적힌 오류로 막는다."""
+    n = len(prompt.encode("utf-8"))
+    if vendor != "codex" and n > 900_000:
+        raise ValueError(f"{vendor}: 프롬프트가 {n:,}바이트라 명령줄 한계(macOS 약 1MiB)를 넘는다 — 이 벤더는 표준입력으로 못 받는다. "
+                         "프롬프트를 줄이거나 파일로 두고 읽게 하라(codex 는 긴 프롬프트를 표준입력으로 받는다)")
+
+
+def _prompt_tail(prompt: str, codex: bool = False) -> list:
     """프롬프트가 `-` 로 시작하면(예: `---` 마크다운 앞머리) 옵션으로 읽혀 0초에 죽는다(261005·261220 TFM 사고).
     그때만 `--` 로 옵션 끝을 알린다 — 평소 명령줄은 그대로 둔다."""
+    if len(prompt.encode("utf-8")) > STDIN_PROMPT_MIN and codex:
+        return ["-"]                                  # 표준입력에서 읽는다(prompt_via_stdin) — 호출하는 쪽이 input= 으로 넣는다
     return (["--", prompt] if prompt.lstrip().startswith("-") else [prompt])
 
 
@@ -959,7 +978,7 @@ def build_command(vendor, prompt, model=None, effort=None, cwd=None, no_tools=Fa
             #    codex 자체 샌드박스를 끄고 쓰기·읽기 제한을 **바깥 프로필에 맡긴다.** fanout 이 바깥 봉쇄를
             #    호출 전에 실측하고(금지 경로 읽기 → 막혀야 통과), 대장에 「바깥 샌드박스 의존」을 남긴다.
             cmd += ["--sandbox", "danger-full-access"]
-            cmd += _prompt_tail(prompt)
+            cmd += _prompt_tail(prompt, codex=True)
             return cmd
         if read_only:
             # 🔴🔴 **260910 — 이 갈래가 없어서 `readonly-project` 가 쓰기를 허용하고 있었다.**
@@ -992,7 +1011,7 @@ def build_command(vendor, prompt, model=None, effort=None, cwd=None, no_tools=Fa
         if net and "sandbox_workspace_write.network_access=true" not in cmd:
             # 🔴 261112 — 「요청했는데 명령줄엔 없다」를 조용히 통과시키면 가짜 성공이다.
             raise ValueError("codex: --allow-net 인데 명령줄에 network_access 가 안 붙었다 — 조용히 무시하지 않는다")
-        cmd += _prompt_tail(prompt)  # 프롬프트는 마지막
+        cmd += _prompt_tail(prompt, codex=True)  # 프롬프트는 마지막
         return cmd
 
     if vendor == "claude":

@@ -1352,6 +1352,7 @@ def call_once(vendor, prompt, opts, timeout):
 
 def _call_once_inner(vendor, prompt, opts, timeout):
     opts = {**opts, **prepare_mcp(vendor, opts)}
+    vendors.check_prompt_fits_argv(vendor, prompt)
     cmd = vendors.build_command(
         vendor, prompt,
         model=opts.get("model"), effort=opts.get("effort"),
@@ -1405,11 +1406,12 @@ def _call_once_inner(vendor, prompt, opts, timeout):
             if _dropped and not opts.get("_env_note_done"):
                 print(f"  🔒 {vendor}: 비밀 환경변수 {len(_dropped)}개를 하위 에이전트에 안 넘겼다"
                       f"({', '.join(_dropped[:6])}{' …' if len(_dropped) > 6 else ''}) — 줘야 하면 `--pass-env 이름`")
+        _stdin_prompt = vendors.prompt_via_stdin(vendor, prompt)        # 270101 긴 프롬프트(한글 약 7만 자 초과)는 표준입력으로 — 명령줄 1MiB 한계
         proc = subprocess.Popen(
             vendors.native_cmd(cmd),
             env=_venv,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            stdin=subprocess.DEVNULL,  # codex가 stdin을 기다리는 함정을 막는다
+            stdin=subprocess.PIPE if _stdin_prompt else subprocess.DEVNULL,  # 평소엔 codex가 stdin을 기다리는 함정을 막는다
             # ⚠️ 하위 에이전트는 작업 디렉터리의 파일을 스스로 읽는다(260819 실측:
             # 파일명만 줬는데 claude 가 그 파일을 찾아 열었다). 순수 텍스트 판단을
             # 맡길 때는 빈 디렉터리를 줘서 **줄 생각이 없던 것이 나가지 않게** 한다.
@@ -1417,7 +1419,7 @@ def _call_once_inner(vendor, prompt, opts, timeout):
             start_new_session=True,
         )
         try:
-            raw, err = proc.communicate(timeout=timeout)
+            raw, err = proc.communicate(input=prompt if _stdin_prompt else None, timeout=timeout)
         except subprocess.TimeoutExpired as exc:
             _kill_group(proc)
             # ⚠️ 그룹을 끊은 뒤의 수거에도 **상한을 건다.** 여기서 무기한 기다리면
@@ -3769,6 +3771,16 @@ def _self_test_body() -> None:
     import inspect as _ins, re as _re
     # ⚠️ 260829 — **본문**을 센다. 래퍼(`_self_test`)를 세면 1 이 나온다.
     _n = len(_re.findall(r"^\s*assert ", _ins.getsource(_self_test_body) + _ins.getsource(_tips_self_test) + _ins.getsource(_cancelled_self_test), _re.M))
+    # 270101 — 긴 프롬프트: codex 는 표준입력(`-`), 그 밖 벤더는 명령줄 한계를 넘으면 까닭 있는 오류
+    _big = "가" * 600_000
+    _cc = vendors.build_command("codex", _big)
+    assert _cc[-1] == "-" and _big not in _cc and vendors.prompt_via_stdin("codex", _big) and not vendors.prompt_via_stdin("codex", "짧다"), "긴 프롬프트는 표준입력"
+    assert vendors.build_command("codex", "짧다")[-1] == "짧다"
+    try:
+        vendors.check_prompt_fits_argv("grok", _big); assert False, "명령줄 한계 검사 없음"
+    except ValueError as _eb:
+        assert "명령줄 한계" in str(_eb)
+    vendors.check_prompt_fits_argv("codex", _big)
     print(f"fanout 자체 테스트 통과 ✅ ({_n}개 단언)")
 
 
