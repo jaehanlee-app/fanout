@@ -225,7 +225,7 @@ _GEMINI_KINDS = [("번역·다듬기", r"번역|다듬|윤문|교정|문장 ?(�
 
 def _plan_prefer():
     try:
-        return (_limits().get("plan_prefer") or {})
+        return json.loads((HERE.parent / "config" / "limits.json").read_text(encoding="utf-8")).get("plan_prefer") or {}
     except Exception:
         return {}
 
@@ -754,21 +754,29 @@ def _self_test() -> int:
     assert grok_read_conflict(["grok"], "readonly", "README.md 파일을 읽고 요약하라") and grok_read_conflict(["grok"], "readonly", "src/x.py 를 read_file 로 열어라")
     assert not grok_read_conflict(["grok"], "readonly-project", "README.md 를 읽고 요약하라") and not grok_read_conflict(["codex"], "readonly", "README.md 를 읽고") and not grok_read_conflict(["grok"], "readonly", "한 줄 요약해 줘"); n += 1
     # 270102 Gemini 먼저·grok 아낌
-    _lim0 = globals()["_limits"]
-    globals()["_limits"] = lambda: {"plan_prefer": {"enabled": True, "gemini_kinds": {"번역·다듬기": True, "정리": True, "분류·형식": False, "초안": True}, "grok_note": True}}
+    _lim0 = globals()["_plan_prefer"]
+    globals()["_plan_prefer"] = lambda: {"enabled": True, "gemini_kinds": {"번역·다듬기": True, "정리": True, "분류·형식": False, "초안": True}, "grok_note": True}
     try:
         _cmd = plan("이 번역문 문장을 다듬어 줘", "proj:x")
-        assert "Gemini" in _cmd or "--vendor codex" in _cmd; n += 1            # 사다리에 Gemini 칸이 없으면 codex 로 남는다(레벨 의존)
+        try:
+            import seats as _st
+            _has = any("gemini" in r["cell"].lower() for r in _st.ladder_seats(-5))
+        except Exception:
+            _has = None                                                     # 사다리표를 못 읽는 자리(작업본) — 분기만 본다
+        if _has:
+            assert "--vendor agy" in _cmd and "Gemini 를 먼저 권한다" in _cmd; n += 1
+        else:
+            assert "--vendor codex" in _cmd; n += 1
         assert gemini_first("로그를 분류해 줘", -1, "research") is None; n += 1   # 종류 꺼짐
         assert gemini_first("번역해 줘", -1, "critic") is None; n += 1            # 비판 자리엔 안 권한다
         assert grok_reserve_note(["grok"], False, "요약") and not grok_reserve_note(["grok"], True, "") and not grok_reserve_note(["grok"], False, "기능 칸: X(트위터) 원문") and not grok_reserve_note(["codex"], False, ""); n += 1
     finally:
-        globals()["_limits"] = _lim0
-    globals()["_limits"] = lambda: {"plan_prefer": {"enabled": False}}
+        globals()["_plan_prefer"] = _lim0
+    globals()["_plan_prefer"] = lambda: {"enabled": False}
     try:
         assert gemini_first("번역해 줘", -1, "research") is None; n += 1
     finally:
-        globals()["_limits"] = _lim0
+        globals()["_plan_prefer"] = _lim0
     _old_in = globals()["in_staff_sandbox"]
     globals()["in_staff_sandbox"] = lambda: True
     try:

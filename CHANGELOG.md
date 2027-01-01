@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2027-01-02 (2) — 2.62.1 · 2.62.0 의 `--plan` Gemini 우선이 실제로는 안 켜졌다 — `plan_prefer` 를 `guards` 하위 키에서 찾았다(최상위). 고치고, 사다리표를 읽을 수 있으면 Gemini 를 권하는지 단언하게 시험을 강화했다(전엔 codex·Gemini 어느 쪽이나 통과하는 약한 단언)
+
 ## 2027-01-02 — 2.62.0 · Gemini·Grok 활용 조정(team-infra·사용자 지시 270102): ① **Gemini 샌드박스 오류의 까닭**: 직원 샌드박스 안 호출이 agy 자체 샌드박스와 겹쳐 「Operation not permitted」로 0초에 죽음(12/29 boardgame·1/1 lodging-affiliate) → 샌드박스 안 agy 는 대행 창구로 보내고(`spool.wanted`), 그렇게 죽으면 창구로 되돌린다. ② **`--plan` 이 Gemini 를 먼저 권한다**(`config/limits.json` `plan_prefer`, 정리·번역·분류·초안 종류, 그 레벨 사다리에 Gemini 칸이 있을 때만, 비판·변호 자리 제외). 켜기 전 실측 `scripts/gemini_eval.py` 20과제(종류 4×5, 기계 채점, 레벨 -1 codex 1번 칸 vs Gemini 2번 칸): **합격률 codex 80% · Gemini 80%, 종류별 격차 0%p(기준 10%p), 걸린 시간 5.7초 대 13.0초(Gemini 2.3배 느림)** → 4종 모두 켬. 그림·화면 읽기는 fanout 이 이미지를 못 넘겨 못 쟀다. ③ 직접 grok 을 고르면(X·웹 검색이 아닐 때) 「검색용으로 아낀다」 한 줄(막지 않음)
 
 ## 2027-01-01 (7) — 2.61.0 · **원자 내보내기(판 체제)** — 제자리 수정으로 호출이 죽던 구조를 없앴다(team-infra 지시). 작업은 볼트 밖 git 작업본 `~/dev/fanout-work`; `scripts/release.py` 가 `git archive` 로 **판 폴더를 통째로** 만들어(`~/apps/fanout_rel/releases/<버전>-<커밋>/`, 읽기 전용·MANIFEST) 불러오기·`--version`·자체 시험 4종을 통과시킨 뒤 `current` 링크를 **한 번에**(`os.replace`) 바꾼다. 되돌리기 `--rollback` 한 명령. 볼트의 src·config·scripts 는 `current` 링크 — 부르는 길 그대로. 도는 호출은 시작한 판을 끝까지(실제 경로 고정 + 옛 판 24시간 보존). 시험: `release_stress.py` 가짜 호출 100개·판 교체 10번 실패 0. 같이: 스냅샷에 relevel.tsv 포함, 산출물은 `FANOUT_PROJECT`, `local.json` 은 `~/.config/fanout/`
