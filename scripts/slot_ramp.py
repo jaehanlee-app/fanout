@@ -2,6 +2,7 @@
 """codex 동시 자리 수를 12→16→20 으로 한 단계씩 올려 재고, 나빠지면 앞 단계로 되돌린다 (270101 team-infra).
 단계마다 WINDOW 초 동안: 분당 끝난 호출 수·실패율·속도제한(429) 수·메모리 여유·부하. 실제 일감(대장)으로 잰다.
 되돌리는 조건: 실패율 +2%p 이상 · 429 늘어남 · 메모리 여유 8GB 미만 · 분당 끝난 수가 앞 단계보다 5%도 안 늚.
+⚠️ 판 체제(270101~): config 는 읽기 전용 판 안이다 — 이 스크립트는 작업본 limits.json 을 고친 뒤 release 하는 흐름에 맞게 다시 써야 쓴다(옛 체제용).
 결과: reports/slot_ramp_<날짜>.json  (사용: python3 scripts/slot_ramp.py [--window 1200] [--steps 16,20])"""
 import json, os, re, subprocess, sys, time, pathlib, datetime
 HERE = pathlib.Path(__file__).resolve().parent.parent
@@ -9,6 +10,12 @@ LIM = HERE / "config" / "limits.json"
 LED = pathlib.Path.home() / ".brain_runs" / "ledger.jsonl"
 W = int(sys.argv[sys.argv.index("--window") + 1]) if "--window" in sys.argv else 1200
 STEPS = [int(x) for x in (sys.argv[sys.argv.index("--steps") + 1] if "--steps" in sys.argv else "16,20").split(",")]
+
+def _proj():
+    """프로젝트 폴더(reports/·문서가 사는 곳). 코드는 판 폴더(읽기 전용)에서 돌므로 산출물은 여기로 쓴다 — FANOUT_PROJECT 로 바꿀 수 있다."""
+    import os
+    p = pathlib.Path(os.environ.get("FANOUT_PROJECT") or pathlib.Path.home() / "Brain" / "Code" / "d260817_multivendor_cli_wiring")
+    return p if p.is_dir() else pathlib.Path(__file__).resolve().parent.parent
 
 def setcap(n):
     s = LIM.read_text(encoding="utf-8")
@@ -61,8 +68,8 @@ def main():
         if why: break
         keep, prev = cap, cur
     setcap(keep); res["final_cap"] = keep
-    (HERE / "reports").mkdir(exist_ok=True)
-    p = HERE / "reports" / f"slot_ramp_{time.strftime('%y%m%d')}.json"; p.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    (_proj() / "reports").mkdir(exist_ok=True)
+    p = _proj() / "reports" / f"slot_ramp_{time.strftime('%y%m%d')}.json"; p.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps(res, ensure_ascii=False))
 
 if __name__ == "__main__": main()

@@ -1,1 +1,0 @@
-사다리 스냅샷 · 회차 ? · 2026-12-25 복사\n최신 표를 쓰려면 환경변수 FANOUT_TIERS=<audit 와 같은 모양의 뿌리 폴더(generated/·scripts/·config/tables/)> 를 준다.\n

@@ -14,6 +14,12 @@ BR = pathlib.Path.home() / "Library/Logs/board-mail/codex-bridge-usage.jsonl"
 RT = pathlib.Path.home() / ".config/board-mail/codex-bridge.json"
 WEEKS = int(sys.argv[1]) if len(sys.argv) > 1 else 4
 
+def _proj():
+    """프로젝트 폴더(reports/·문서가 사는 곳). 코드는 판 폴더(읽기 전용)에서 돌므로 산출물은 여기로 쓴다 — FANOUT_PROJECT 로 바꿀 수 있다."""
+    import os
+    p = pathlib.Path(os.environ.get("FANOUT_PROJECT") or pathlib.Path.home() / "Brain" / "Code" / "d260817_multivendor_cli_wiring")
+    return p if p.is_dir() else pathlib.Path(__file__).resolve().parent.parent
+
 def week_start(dt):
     d = dt.astimezone(KST); base = d.replace(hour=16, minute=0, second=0, microsecond=0)
     back = (d.weekday() - 4) % 7                      # 금요일=4
@@ -62,7 +68,7 @@ def main():
                      "calls": a["calls"], "source": src, "token_known": bool(a["known"])} for (w, src), a in d.items()]
             rows.sort(key=lambda x: -(x["tokens"] or 0)); vs[v] = {"rows": rows}
         out["weeks"].append({"week_start": s.isoformat(timespec="seconds"), "vendors": vs})
-    p = HERE / "reports" / "vendor_usage_weekly.json"; p.parent.mkdir(exist_ok=True)
+    p = _proj() / "reports" / "vendor_usage_weekly.json"; p.parent.mkdir(exist_ok=True)
     p.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     for w in out["weeks"][:2]:
         print(w["week_start"], {v: (len(x["rows"]), sum(r["tokens"] or 0 for r in x["rows"])) for v, x in w["vendors"].items()})

@@ -13,6 +13,10 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent.parent
 AUDIT = next((p / "d260810_multivendor_audit_harness" for p in HERE.parents
               if (p / "d260810_multivendor_audit_harness").is_dir()), None)
+if AUDIT is None:       # 270101 — 작업본이 볼트 밖(~/dev/fanout-work)이어도 볼트의 audit 폴더를 찾는다
+    import os as _os
+    _c = pathlib.Path(_os.environ.get("BRAIN_ROOT") or pathlib.Path.home() / "Brain") / "Code" / "d260810_multivendor_audit_harness"
+    AUDIT = _c if _c.is_dir() else None
 
 
 def main() -> int:
@@ -30,6 +34,10 @@ def main() -> int:
     for src in srcs:
         (out / src).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(AUDIT / src, out / src)
+    rl = sorted((AUDIT / "rounds").glob("r*/extracted/relevel.tsv"), key=lambda q: int(re.sub(r"\D", "", q.parts[-3]) or 0))
+    if rl:       # 270101 — 측정한 칸 전체(seats._relevel_path 가 찾는다). 없으면 스냅샷 판이 「측정 기록 없음」으로 읽는다
+        (out / "rounds" / rl[-1].parts[-3] / "extracted").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(rl[-1], out / "rounds" / rl[-1].parts[-3] / "extracted" / "relevel.tsv")
     m = re.search(r"pareto_hull_ranks_(r\\d+)", (AUDIT / "generated" / "LADDER.md").read_text(encoding="utf-8"))
     (out / "SNAPSHOT.txt").write_text(
         f"사다리 스냅샷 · 회차 {m.group(1) if m else '?'} · {datetime.date.today()} 복사\\n"

@@ -13,6 +13,8 @@ tags: []
 
 > 의미 있는 변경마다 **맨 위에 날짜별로 누적**한다. 항목 헤딩은 ISO `## YYYY-MM-DD`(기계 수확·정렬 — [LOGGING](../../_meta/LOGGING.md) §2가 1순위 수확 신호로 읽는다).
 
+## 2027-01-01 (7) — 2.61.0 · **원자 내보내기(판 체제)** — 제자리 수정으로 호출이 죽던 구조를 없앴다(team-infra 지시). 작업은 볼트 밖 git 작업본 `~/dev/fanout-work`; `scripts/release.py` 가 `git archive` 로 **판 폴더를 통째로** 만들어(`~/apps/fanout_rel/releases/<버전>-<커밋>/`, 읽기 전용·MANIFEST) 불러오기·`--version`·자체 시험 4종을 통과시킨 뒤 `current` 링크를 **한 번에**(`os.replace`) 바꾼다. 되돌리기 `--rollback` 한 명령. 볼트의 src·config·scripts 는 `current` 링크 — 부르는 길 그대로. 도는 호출은 시작한 판을 끝까지(실제 경로 고정 + 옛 판 24시간 보존). 시험: `release_stress.py` 가짜 호출 100개·판 교체 10번 실패 0. 같이: 스냅샷에 relevel.tsv 포함, 산출물은 `FANOUT_PROJECT`, `local.json` 은 `~/.config/fanout/`
+
 ## 2027-01-01 (6) — 2.60.2 · 긴 프롬프트: 창구 `MAX_PROMPT` 40만→60만 자(거시 유로존 판단 입력 495,501자). 🔴 **명령줄 한계 실측**: macOS 는 명령줄+환경 합계 1MiB 라 한글 34만 자(UTF-8 1MB)쯤부터 `Argument list too long`(33만 자 통과·49.5만 자 실패) — 창구 한도만 올리면 codex 호출이 E2BIG 로 죽는다. 그래서 **codex 는 프롬프트가 UTF-8 20만 바이트를 넘으면 `codex exec -` 표준입력으로 받는다**(`FANOUT_STDIN_PROMPT_MIN` 으로 조절, 시험용 1000 바이트로 실호출 확인 — 답 정상). 표준입력을 못 쓰는 벤더(claude·grok·agy·mimo)에 90만 바이트 넘는 프롬프트가 가면 E2BIG 대신 까닭이 적힌 오류. 창구 자식은 이미 프롬프트를 파일로 받는다. 60만 자 실호출(토큰 수십만)은 하지 않았다
 
 ## 2027-01-01 (5) — 2.60.1 · 창구가 `--seat-mode`(deep|light|same)·`--plan-file`/`--plan-ticket` 을 받는다(데스크 시험 회차 셋이 거절로 멈춤 — team-infra 승인, 권한을 넓히는 옵션이 아니다). 통과표는 부르는 쪽이 파일에서 **해시만** 꺼내 `plan_ticket`(8자리 16진)으로 보내고 경로는 안 보낸다; 진짜인지는 창구의 fanout.py 가 기존대로 확인. 데스크 실행 프로그램들이 fanout 에 넘기는 옵션 전체(조사 목록)를 시험이 한 번에 대조한다. spool 36

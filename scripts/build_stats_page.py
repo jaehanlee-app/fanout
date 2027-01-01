@@ -13,6 +13,12 @@ OUT = VAULT / "_meta/site/@proj_multivendor-wiring"
 COLORS = {"codex": "#2563eb", "claude": "#d97706", "grok": "#6b7280", "agy": "#059669", "mimo": "#9333ea"}
 
 
+def _proj():
+    """프로젝트 폴더(reports/·문서가 사는 곳). 코드는 판 폴더(읽기 전용)에서 돌므로 산출물은 여기로 쓴다 — FANOUT_PROJECT 로 바꿀 수 있다."""
+    import os
+    p = pathlib.Path(os.environ.get("FANOUT_PROJECT") or pathlib.Path.home() / "Brain" / "Code" / "d260817_multivendor_cli_wiring")
+    return p if p.is_dir() else pathlib.Path(__file__).resolve().parent.parent
+
 def load(paths):
     for p in paths:
         if not p.exists():
@@ -294,7 +300,7 @@ def spenders_md():
     d24 = {r["who"]: r["total"] for r in D["rows"]}
     tbl = _spend_table(W["rows"], W["total_usd"], d24)
     # 주차별 한 장(날짜 붙여 보존) — 지난 주는 확정, 이번 주는 진행 중
-    rep = base.parent / "reports"
+    rep = _proj() / "reports"
     try:
         for f in sorted(rep.glob("spenders_??????.json")):
             j = json.loads(f.read_text(encoding="utf-8"))

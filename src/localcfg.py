@@ -5,7 +5,9 @@ from pathlib import Path
 
 
 def load():
-    path = Path(os.environ.get("FANOUT_LOCAL_CONFIG", Path(__file__).resolve().parents[1] / "config/local.json"))
+    # 270101 — 판 폴더는 읽기 전용이라 기기 설정은 판 밖에 둔다: 환경변수 → ~/.config/fanout/local.json → (옛) 판 안 config/local.json
+    _home = Path.home() / ".config" / "fanout" / "local.json"
+    path = Path(os.environ.get("FANOUT_LOCAL_CONFIG") or (_home if _home.exists() else Path(__file__).resolve().parents[1] / "config/local.json"))
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):

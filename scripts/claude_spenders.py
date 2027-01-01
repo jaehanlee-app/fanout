@@ -24,6 +24,12 @@ import shadow_compare as sc  # noqa: E402
 ADDR = re.compile(os.environ.get("SPENDERS_NAME_REGEX", r"(?:proj|role):[\w\-@.]+"))   # 세션 이름에서 직원(주소)을 뽑는 정규식 — 다른 조직은 환경변수로 바꾼다
 
 
+def _proj():
+    """프로젝트 폴더(reports/·문서가 사는 곳). 코드는 판 폴더(읽기 전용)에서 돌므로 산출물은 여기로 쓴다 — FANOUT_PROJECT 로 바꿀 수 있다."""
+    import os
+    p = pathlib.Path(os.environ.get("FANOUT_PROJECT") or pathlib.Path.home() / "Brain" / "Code" / "d260817_multivendor_cli_wiring")
+    return p if p.is_dir() else pathlib.Path(__file__).resolve().parent.parent
+
 def addr_of(name):
     m = ADDR.search(name or "")
     return m.group(0).rstrip(".") if m else None
@@ -231,7 +237,7 @@ def main():
         pathlib.Path(a.json).write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
     if not a.no_snapshot:
         # 주차별 한 장 — 끝난 지난 주(확정)와 이번 주(진행 중)를 날짜 붙여 남긴다. 지난 주는 매번 같은 값으로 다시 쓴다.
-        rep = HERE.parent / "reports"
+        rep = _proj() / "reports"
         rep.mkdir(exist_ok=True)
         pw = {"week_start": p0.astimezone().isoformat(timespec="minutes"), "week_end": w0.astimezone().isoformat(timespec="minutes"),
               "total_usd": res["prev_week_total_usd"],

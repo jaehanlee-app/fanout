@@ -64,6 +64,21 @@ codex, claude, agy, mimo에게 일을 맡길 수 있다.
 요청 글(프롬프트)은 반드시 `-p "할 일"`로 준다. 옵션 없이 글만 주면 오류가 난다. 길면 파일에 담아 `--prompt-file <파일>`로 준다. **둘 중 하나만 쓴다** — 같이 주면 `-p`는 무시되고 파일 내용만 간다.
 처음이면 `python3 src/fanout.py --plan "할 일" --caller "<내 주소>"`부터 쓴다. 알맞은 명령을 출력만 해 준다.
 
+## 🔧 고치고 내보내는 법 (270101~ — 판 체제)
+**`src/`·`config/`·`scripts/`는 제자리에서 고치지 않는다.** 볼트 프로젝트의 이 세 폴더는 `~/apps/fanout_rel/current`(읽기 전용 판)를 가리키는 **링크**다 — 부르는 길 `src/fanout.py`는 그대로다(데스크가 고칠 것 없음). 16:44 사고(제자리 수정 중 호출 136건이 `import spool`로 죽음)를 구조로 막은 것이다.
+| 하고 싶은 일 | 명령 |
+|---|---|
+| 코드 고치기 | `~/dev/fanout-work`(git 작업본)에서 고치고 시험·커밋 |
+| 내보내기 | `cd ~/dev/fanout-work && python3 scripts/release.py --release` — 문서 동기화 → 판 폴더 통째 생성 → 불러오기·`--version`·자체 시험(fanout·spool·slots·android_spool) 통과 → `current` 한 번에 교체 |
+| 되돌리기 (한 명령) | `python3 scripts/release.py --rollback` |
+| 지금 판·폴더 보기 | `python3 scripts/release.py --status` · `--check`(해시) · `--gc`(24시간 지난 옛 판 정리) |
+| 판 바꾸기 스트레스 시험 | `python3 scripts/release_stress.py` (가짜 호출 100개 동안 열 번 교체 → 실패 0) |
+- **이미 도는 호출은 시작한 판을 끝까지 쓴다**: 진입 파일이 시작할 때 자기 폴더의 **실제 경로**(링크 푼)를 잡는다. 옛 판은 24시간 안엔 치우지 않는다.
+- 문서(README·CHANGELOG 등 위 6개)는 **볼트 폴더가 정본**이다 — 내보낼 때 작업본으로 자동 동기화된다. 산출물(`reports/`)은 판이 아니라 볼트 폴더에 쓴다(`FANOUT_PROJECT`).
+- 기기 설정 `local.json`은 판 밖 `~/.config/fanout/local.json`.
+- 판 바꾸는 일은 **도는 회차가 없을 때** 한다. 창구(`spool.py`)는 판을 새로 올린 뒤 재기동해야 새 판을 쓴다(도는 호출은 이어받는다).
+- 볼트 링크를 처음 놓거나 되돌릴 때: `scripts/install_vault_links.py [--wait-quiet 분 | --revert]`.
+
 ## 무엇을 하려는가 → 이렇게 부른다
 
 **① 조사**

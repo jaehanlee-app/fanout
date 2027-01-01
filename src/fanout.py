@@ -3580,7 +3580,7 @@ def _self_test_body() -> None:
         # grok 은 r17 에서 모든 칸이 4번 자리다 — 「경고 없음」이 아니라 「사다리 상위 자리에 있다」를 요구한다
         assert (_sl.ladder_position(_dm, _de) or {}).get("seats"), f"{_v} 기본값 {_dm}·{_de} 가 사다리 자리가 아니다(옛 모델이 기본으로 박혔다)"
     _w = _sl.ladder_warning("codex", "gpt-5.6-sol", "medium")
-    assert _w and "상위 5자리 밖" in _w and "LADDER.md" in _w and "MODEL_CHOICE.md" in _w, "사다리 밖 모델 경고·정독 링크가 없다"
+    assert _w and ("상위 5자리 밖" in _w or "측정 기록이 없다" in _w) and "LADDER.md" in _w and "MODEL_CHOICE.md" in _w, "사다리 밖 모델 경고·정독 링크가 없다"
     assert _sl.ladder_warning("codex", "gpt-6.1-sol", "low"), "하위 순위(4번 이하) 칸을 경고하지 않는다"
     # 261113 audit 정정 — 「상위 5자리 밖」 ≠ 「측정 안 됨」. 문구가 갈리고, 모르는 변형 이름이 다른 모델 칸과 안 맞아야 한다
     _m47 = _sl.ladder_warning("grok", "grok-4.7", "medium")
