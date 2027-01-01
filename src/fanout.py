@@ -4101,6 +4101,13 @@ def main() -> int:
         picked, skipped = resolve_vendors(args.vendor, cfg)
     except ValueError as exc:
         p.error(str(exc))
+    try:
+        import guards as _gk
+        _gn = _gk.grok_reserve_note(picked, bool(args.web or args.x_search), args.no_ladder or "")
+        if _gn:
+            print("  " + _gn)
+    except Exception:
+        pass
     seat_list = None
     if args.tier:
         # 🆕 261012 desk 요청 — 「등급 + 자리 수」. 벤더·모델·노력은 등급표와 잔량이 정한다.

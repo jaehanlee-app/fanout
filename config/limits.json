@@ -2,6 +2,12 @@
   "_이_파일은": "P3 팬아웃 하네스의 조정 가능한 상한·벤더 가용성 정본이다. 값을 고칠 때 옆의 _근거도 함께 고친다 — 근거 없는 숫자는 다음 사람이 못 고친다.",
   "_최종갱신": "260903",
   "_링크": "README.md §3 P3 절에서 이 파일을 가리킨다. 위치를 옮기면 그 링크도 고친다.",
+  "plan_prefer": {
+    "_설명": "270102 team-infra·사용자 지시 — `fanout --plan` 이 권하는 벤더 순서. enabled=false 면 예전처럼 codex 만 권한다. 켜기 전에 scripts/gemini_eval.py 로 종류별 합격률을 codex 1순위와 견주고, 10%p 넘게 낮은 종류는 gemini_kinds 에서 뺀다.",
+    "enabled": true,
+    "gemini_kinds": {"정리": true, "번역·다듬기": true, "분류·형식": true, "초안": true},
+    "grok_note": true
+  },
   "run_limits": {
     "max_calls_per_run": 12,
     "_max_calls_per_run_근거": "한 회차가 스스로 멈추는 지점. 벤더 4종 × 재시도 2회 + 여유. 약관 조사(NOTICES.md §3)에서 Claude 한도의 전제가 'ordinary, individual usage'로 확인됐고, 사람이 지켜보지 않는 대량 반복은 그 전제를 벗어날 수 있어 상한을 코드에 박았다. 넘으면 예외가 아니라 정지 + 사유 출력.",

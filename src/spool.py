@@ -397,7 +397,7 @@ def wanted(vendors: list, force: bool = False) -> bool:
         return True
     try:
         import guards
-        return guards.in_staff_sandbox() and any(v in ("codex", "claude") for v in vendors)
+        return guards.in_staff_sandbox() and any(v in ("codex", "claude", "agy") for v in vendors)   # 270102 agy(Gemini)도 — 직원 샌드박스 안에선 자체 샌드박스가 겹쳐 「Operation not permitted」로 0초에 죽었다(12/25·12/29·1/1)
     except Exception:
         return False
 

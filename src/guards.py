@@ -218,6 +218,45 @@ _PLAN_KINDS = [
     (-3, "조사·대조",  r"조사|수집|정독|대조|비교|찾아|검색|훑|읽고 ?정리"),
     (-5, "기계 변환",  r"변환|포맷|형식 ?맞|추출|분류|라벨|번역|치환|정리해 ?줘|목록화"),
 ]
+# 270102 — Gemini 를 먼저 권할 일(종류별 정규식). 비판·변호 단계에는 쓰지 않는다. 그림·화면 읽기는 fanout 이 이미지를 못 넘겨 잴 수 없어 뺐다.
+_GEMINI_KINDS = [("번역·다듬기", r"번역|다듬|윤문|교정|문장 ?(정리|손)"), ("분류·형식", r"분류|형식 ?맞|포맷|라벨|표로 ?바꿔|JSON ?(으로|변환)"),
+                 ("초안", r"초안|여러 ?안|시안|제목 ?안"), ("정리", r"요약|긴 ?자료|읽고 ?(정리|요약)|정리해")]
+
+
+def _plan_prefer():
+    try:
+        return (_limits().get("plan_prefer") or {})
+    except Exception:
+        return {}
+
+
+def gemini_first(task: str, lvl: int, stage: str):
+    """(종류, 사다리 번호) 또는 None — 켜져 있고(plan_prefer.enabled), 그 종류가 허용됐고, 그 레벨 사다리에 Gemini 후보가 있을 때만."""
+    pp = _plan_prefer()
+    if not pp.get("enabled") or stage in ("critic", "defense"):
+        return None
+    kind = next((k for k, pat in _GEMINI_KINDS if re.search(pat, task or "")), None)
+    if not kind or not (pp.get("gemini_kinds") or {}).get(kind):
+        return None
+    try:
+        import seats
+        for r in seats.ladder_seats(lvl):
+            if "gemini" in r["cell"].lower():
+                return kind, r["seat"]
+    except Exception:
+        return None
+    return None
+
+
+def grok_reserve_note(vendors, x_or_web: bool, reason: str = "") -> str | None:
+    """직접 grok 을 고른 호출에 한 줄 — 막지 않는다. X·최신 웹 검색이면 조용히 둔다."""
+    if "grok" not in (vendors or []) or not _plan_prefer().get("grok_note", True):
+        return None
+    if x_or_web or re.search(r"X\(트위터\)|x_signal|X 검색|X 흐름|웹 ?검색|최신", reason or ""):
+        return None
+    return "ℹ️ grok 은 X 검색·최신 웹 검색용으로 아낀다(주간 한도를 거의 다 쓴 창이 있었다) — 요약·정리·분류는 다른 벤더가 낫다. 막지는 않는다."
+
+
 _STAGES = [("critic", r"비판|반박|감사|검토|적대|오류"), ("defense", r"변호|반론|옹호"),
            ("write", r"쓰|작성|집필|저장|만들|초안|보고서|리포트"), ("research", r"조사|수집|찾|정독|대조|비교|검색")]
 
@@ -261,6 +300,8 @@ def sandbox_failure(results) -> bool:
             return True
         if r.get("vendor") == "claude" and "Not logged in" in txt:
             return True
+        if r.get("vendor") == "agy" and in_staff_sandbox() and any(k in txt.lower() for k in ("operation not permitted", "sandbox could not be applied", "could not create path aliases", "refusing to start with its protections")):
+            return True        # 270102 직원 샌드박스 안 agy 는 샌드박스 중첩이 거절돼 0초에 죽는다 → 대행 창구로 되돌린다
     return False
 
 
@@ -328,7 +369,11 @@ def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py
                 f"  · {_rt.get('note') or ''}\n"
                 "  · 사다리 칸이 아니라 기능으로 고른 칸이라 `--no-ladder` 를 붙였다. 일의 난이도가 크면 `--level L` 로 따로 부른다(`generated/LADDER.md`).\n"
                 "  · 분량 — prompt.md 가 2만자를 넘으면 나눠 부른다.")
-    cmd = [f"python3 {fanout_path} --vendor codex --level {lvs} --stage {stage} --write-mode {mode}"]
+    _gf = gemini_first(t, lvl, stage)
+    if _gf:
+        cmd = [f"python3 {fanout_path} --vendor agy --level {lvs} --rank {_gf[1]} --stage {stage} --write-mode {mode}"]
+    else:
+        cmd = [f"python3 {fanout_path} --vendor codex --level {lvs} --stage {stage} --write-mode {mode}"]
     if writes:
         cmd.append("--expect-file out.md")
     cmd.append(f"--caller {caller or '<내 주소>'} --prompt-file prompt.md")
@@ -336,6 +381,8 @@ def plan(task: str, caller: str | None = None, fanout_path: str = "src/fanout.py
            f"단계 {stage} — 대장에 남는다. 조사·비판·변호에 집필을 얹지 말고 집필은 따로 부른다.",
            f"모드 {mode} — " + ("파일을 쓰므로 격리 폴더에 쓰고 `--expect-file` 로 확인한다(결과는 `<out>/files/<벤더>/`)." if writes else "읽기만 하므로 readonly(파일을 만들라고 시키지 마라)."),
            "분량 — prompt.md 가 2만자를 넘으면 나눠 부른다(넘기면 도구가 경고한다)."]
+    if _gf:
+        why.append(f"Gemini 를 먼저 권한다 — 「{_gf[0]}」 종류이고 레벨 {lvs} 사다리 {_gf[1]}번 칸이 Gemini 다(team-infra 270102 · 종류별 합격률은 reports/gemini_eval_*.json). 비판·감사 자리에는 다른 벤더를 하나 이상 남겨라.")
     if in_staff_sandbox():
         why.append("직원 샌드박스 안이다 — codex 는 연결이 막혀 실패한다. 이 일은 mimo 로 부른다(--vendor mimo --model mimo-v2.6-flash --no-ladder \"직원 샌드박스\").")
     return "복붙할 명령(실행 안 함):\n  " + " \\\n    ".join(cmd) + "\n\n" + "\n".join("  · " + w for w in why)
@@ -706,6 +753,28 @@ def _self_test() -> int:
     assert not label_only("2", None, "gpt-6.2-sol", None, "codex") and not label_only("2", None, None, "B2", "codex") and not label_only(None, None, None, None, "codex") and not label_only("2", None, None, None, None); n += 1
     assert grok_read_conflict(["grok"], "readonly", "README.md 파일을 읽고 요약하라") and grok_read_conflict(["grok"], "readonly", "src/x.py 를 read_file 로 열어라")
     assert not grok_read_conflict(["grok"], "readonly-project", "README.md 를 읽고 요약하라") and not grok_read_conflict(["codex"], "readonly", "README.md 를 읽고") and not grok_read_conflict(["grok"], "readonly", "한 줄 요약해 줘"); n += 1
+    # 270102 Gemini 먼저·grok 아낌
+    _lim0 = globals()["_limits"]
+    globals()["_limits"] = lambda: {"plan_prefer": {"enabled": True, "gemini_kinds": {"번역·다듬기": True, "정리": True, "분류·형식": False, "초안": True}, "grok_note": True}}
+    try:
+        _cmd = plan("이 번역문 문장을 다듬어 줘", "proj:x")
+        assert "Gemini" in _cmd or "--vendor codex" in _cmd; n += 1            # 사다리에 Gemini 칸이 없으면 codex 로 남는다(레벨 의존)
+        assert gemini_first("로그를 분류해 줘", -1, "research") is None; n += 1   # 종류 꺼짐
+        assert gemini_first("번역해 줘", -1, "critic") is None; n += 1            # 비판 자리엔 안 권한다
+        assert grok_reserve_note(["grok"], False, "요약") and not grok_reserve_note(["grok"], True, "") and not grok_reserve_note(["grok"], False, "기능 칸: X(트위터) 원문") and not grok_reserve_note(["codex"], False, ""); n += 1
+    finally:
+        globals()["_limits"] = _lim0
+    globals()["_limits"] = lambda: {"plan_prefer": {"enabled": False}}
+    try:
+        assert gemini_first("번역해 줘", -1, "research") is None; n += 1
+    finally:
+        globals()["_limits"] = _lim0
+    _old_in = globals()["in_staff_sandbox"]
+    globals()["in_staff_sandbox"] = lambda: True
+    try:
+        assert sandbox_failure([{"vendor": "agy", "error": "sandbox_apply: Operation not permitted"}]) and not sandbox_failure([{"vendor": "agy", "error": "timeout"}]); n += 1
+    finally:
+        globals()["in_staff_sandbox"] = _old_in
     assert sandbox_failure([{"vendor": "codex", "error": "failed to refresh available models: Connection failed"}]) and sandbox_failure([{"vendor": "claude", "text": "Not logged in"}]) and not sandbox_failure([{"vendor": "codex", "error": "timeout"}]); n += 1
     _xa = types.SimpleNamespace(vendor="claude", model=None, web=False, deadline=None, tier=None, level=None, rank=None, no_ladder=None)
     assert x_apply(_xa, "찾아라").startswith("[X 직접 검색]") and _xa.vendor == "grok" and _xa.model == "grok-4.7" and _xa.web and _xa.deadline == 600 and _xa.no_ladder == "기능 칸: x_signal"; n += 1
